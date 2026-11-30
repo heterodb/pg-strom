@@ -101,6 +101,7 @@
 #include "postmaster/postmaster.h"
 #include "storage/bufmgr.h"
 #include "storage/buf_internals.h"
+#include "storage/checksum.h"
 #include "storage/ipc.h"
 #include "storage/fd.h"
 #include "storage/latch.h"
