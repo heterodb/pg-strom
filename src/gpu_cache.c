@@ -69,13 +69,15 @@ typedef struct
 } GpuCacheRelSignature;
 
 /*
- * GpuCacheRelDesc
+ * GpuCacheDesc
  */
 struct GpuCacheDesc
 {
 	Oid			table_oid;
 	uint32_t	table_sig;
 	TransactionId xid;
+	/* --- above fields are hash key --- */
+	TransactionId top_xid;
 	gpumask_t	gpumask;
 	size_t		gpucache_sz;
 	GpuCacheSharedState *gc_sstate;
@@ -734,6 +736,7 @@ found:
 static GpuCacheDesc *
 lookupGpuCacheDescRaw(Oid table_oid,
 					  uint32_t table_sig,
+					  TransactionId top_xid,
 					  TransactionId xid,
 					  gpumask_t gpumask,
 					  size_t gpucache_sz)
@@ -767,6 +770,7 @@ lookupGpuCacheDescRaw(Oid table_oid,
 						&found);
 	if (!found)
 	{
+		entry->top_xid = top_xid;
 		entry->gpumask = gpumask;
 		entry->gpucache_sz = gpucache_sz;
 		entry->gc_sstate = NULL;
@@ -807,6 +811,7 @@ lookupGpuCacheDesc(Relation relation)
 	if (table_sig != 0U)
 		gc_desc = lookupGpuCacheDescRaw(RelationGetRelid(relation),
 										table_sig,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
@@ -1824,6 +1829,7 @@ __gpuCacheCallbackOnAlterTable(Oid table_oid)
 	{
 	    gc_desc = lookupGpuCacheDescRaw(table_oid,
 										old_signature,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										old_gpumask,
 										old_gpucache_sz);
@@ -1836,6 +1842,7 @@ __gpuCacheCallbackOnAlterTable(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										new_signature,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										new_gpumask,
 										new_gpucache_sz);
@@ -1926,6 +1933,7 @@ __gpuCacheOnDropRelation(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										table_sig,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
@@ -1964,6 +1972,7 @@ __gpuCacheOnDropTrigger(Oid trigger_oid)
 		{
 			gc_desc = lookupGpuCacheDescRaw(table_oid,
 											table_sig,
+											GetTopTransactionId(),
 											GetCurrentTransactionId(),
 											gpumask,
 											gpucache_sz);
@@ -2016,6 +2025,7 @@ __gpuCacheTruncateLog(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										table_sig,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
@@ -2187,7 +2197,8 @@ gpuCacheXactCallback(XactEvent event, void *arg)
 		hash_seq_init(&hseq, gpucache_table_desc_htab);
 		while ((gc_desc = hash_seq_search(&hseq)) != NULL)
 		{
-			if (gc_desc->xid == curr_xid)
+			if (gc_desc->xid == curr_xid ||
+				gc_desc->top_xid == curr_xid)
 				releaseGpuCacheDesc(gc_desc, normal_commit);
 		}
 	}
@@ -2221,6 +2232,15 @@ gpuCacheSubXactCallback(SubXactEvent event,
 		hash_seq_init(&hseq, gpucache_table_desc_htab);
 		while ((gc_desc = hash_seq_search(&hseq)) != NULL)
 		{
+			/*
+			 * An aborted subtransaction can never commit, so we can undo its changes
+			 * immediately without waiting for the top-level transaction to commit or
+			 * abort.
+			 *
+			 * Changes made by a subcommitted subtransaction become final only if the
+			 * top-level transaction commits. We therefore defer finalizing or undoing
+			 * those changes until gpuCacheXactCallback() runs.
+			 */
 			if (gc_desc->xid == curr_xid)
 				releaseGpuCacheDesc(gc_desc, false);
 		}
