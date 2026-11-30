@@ -255,39 +255,67 @@ template <typename T>
 INLINE_FUNCTION(T)
 __Fetch(const T *ptr)
 {
-	T	temp;
-#if 0
-	/*
-	 * MEMO: probably, nvcc expects the 'ptr' is aligned by the caller
-	 * of function, therefore, compiler optimization might consider
-	 * the following if-block is always true, and condition checks can
-	 * be removed. However, __Fetch() is used to the address where we
-	 * cannot guarantee the alignment (e.g, payload of short-varlena).
-	 * So, we always have to use memcpy() for the safe memory access.
-	 */
+	const char *addr = reinterpret_cast<const char *>(ptr);
+	union {
+		T		tval;
+		char	data[sizeof(T)];
+	} u;
+
 	if ((sizeof(T) & (sizeof(T)-1)) == 0 &&
-		(((uintptr_t)ptr) & (sizeof(T)-1)) == 0)
+		((uintptr_t)addr & (sizeof(T)-1)) == 0)
 	{
+		/* fast path */
 		return *ptr;
 	}
-#endif
-	memcpy(&temp, ptr, sizeof(T));
-	return temp;
+	/* special optimization if T==64bit */
+	if (sizeof(T) == sizeof(uint64_t))
+	{
+		union {
+			T		tval;
+			uint2	ival;
+			ushort4	sval;
+		} u64;
+
+		if (((uintptr_t)addr & (sizeof(uint32_t)-1)) == 0)
+		{
+			u64.ival.x = ((uint32_t *)addr)[0];
+			u64.ival.y = ((uint32_t *)addr)[1];
+			return u64.tval;
+		}
+		else if (((uintptr_t)addr & (sizeof(uint16_t)-1)) == 0)
+		{
+			u64.sval.x = ((uint16_t *)addr)[0];
+			u64.sval.y = ((uint16_t *)addr)[1];
+			u64.sval.z = ((uint16_t *)addr)[2];
+			u64.sval.w = ((uint16_t *)addr)[3];
+			return u64.tval;
+		}
+	}
+	/* special optimization if T==32bit */
+	else if (sizeof(T) == sizeof(uint32_t))
+	{
+		union {
+			T		tval;
+			ushort2	sval;
+		} u32;
+
+		if (((uintptr_t)addr & (sizeof(uint16_t)-1)) == 0)
+		{
+			u32.sval.x = ((uint16_t *)addr)[0];
+			u32.sval.y = ((uint16_t *)addr)[1];
+			return u32.tval;
+		}
+	}
+	for (int k=0; k < sizeof(T); k++)
+		u.data[k] = addr[k];
+	return u.tval;
 }
 
 template <typename T>
 INLINE_FUNCTION(void)
 __FetchStore(T &dest, const T *ptr)
 {
-	if ((sizeof(T) & (sizeof(T)-1)) == 0 &&
-		(((uintptr_t)ptr) & (sizeof(T)-1)) == 0)
-	{
-		dest = *ptr;
-	}
-	else
-	{
-		memcpy(&dest, ptr, sizeof(T));
-	}
+	dest = __Fetch(ptr);
 }
 
 template <typename T>
