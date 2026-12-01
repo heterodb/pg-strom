@@ -189,7 +189,8 @@ typedef unsigned int		Oid;
 #define LONGALIGN(LEN)		TYPEALIGN(8,LEN)
 #define INTALIGN(LEN)		TYPEALIGN(4,LEN)
 #endif	/* POSTGRES_H */
-#define __MAXALIGNED__		__attribute__((aligned(MAXIMUM_ALIGNOF)));
+#define __MAXALIGNED__		__attribute__((aligned(MAXIMUM_ALIGNOF)))
+#define __PACKED__			__attribute__((__packed__))
 #define MAXIMUM_ALIGNOF_SHIFT 3
 /* Arrow buffer alignent */
 #define ALIGNOF_ARROW		64
@@ -272,22 +273,22 @@ __Fetch(const T *ptr)
 	{
 		union {
 			T		tval;
-			uint2	ival;
-			ushort4	sval;
+			struct { uint32_t a, b; } __PACKED__ ival;
+			struct { uint16_t a, b, c, d; } __PACKED__ sval;
 		} u64;
 
 		if (((uintptr_t)addr & (sizeof(uint32_t)-1)) == 0)
 		{
-			u64.ival.x = ((uint32_t *)addr)[0];
-			u64.ival.y = ((uint32_t *)addr)[1];
+			u64.ival.a = ((uint32_t *)addr)[0];
+			u64.ival.b = ((uint32_t *)addr)[1];
 			return u64.tval;
 		}
 		else if (((uintptr_t)addr & (sizeof(uint16_t)-1)) == 0)
 		{
-			u64.sval.x = ((uint16_t *)addr)[0];
-			u64.sval.y = ((uint16_t *)addr)[1];
-			u64.sval.z = ((uint16_t *)addr)[2];
-			u64.sval.w = ((uint16_t *)addr)[3];
+			u64.sval.a = ((uint16_t *)addr)[0];
+			u64.sval.b = ((uint16_t *)addr)[1];
+			u64.sval.c = ((uint16_t *)addr)[2];
+			u64.sval.d = ((uint16_t *)addr)[3];
 			return u64.tval;
 		}
 	}
@@ -296,13 +297,13 @@ __Fetch(const T *ptr)
 	{
 		union {
 			T		tval;
-			ushort2	sval;
+			struct { uint16_t a, b; } __PACKED__ sval;
 		} u32;
 
 		if (((uintptr_t)addr & (sizeof(uint16_t)-1)) == 0)
 		{
-			u32.sval.x = ((uint16_t *)addr)[0];
-			u32.sval.y = ((uint16_t *)addr)[1];
+			u32.sval.a = ((uint16_t *)addr)[0];
+			u32.sval.b = ((uint16_t *)addr)[1];
 			return u32.tval;
 		}
 	}
