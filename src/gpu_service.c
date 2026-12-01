@@ -6639,6 +6639,11 @@ gpuservBgWorkerMain(Datum arg)
 			gpuContext *gcontext = gpuservSetupGpuContext(dindex);
 			dlist_push_tail(&gpuserv_gpucontext_list, &gcontext->chain);
 		}
+		/* ensure GPU worker threads launched on the first __gpuContextAdjustWorkers() */
+		pg_atomic_fetch_and_u64(&gpuserv_shared_state->max_async_tasks,
+								MAX_ASYNC_TASKS_MASK);
+		pg_atomic_fetch_or_u64(&gpuserv_shared_state->max_async_tasks,
+							   (1UL<<MAX_ASYNC_TASKS_BITS));
 		/* ready to accept connection from the PostgreSQL backend */
 		gpuserv_shared_state->gpuserv_ready_accept = true;
 
