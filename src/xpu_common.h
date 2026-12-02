@@ -767,7 +767,6 @@ typedef struct kern_colmeta		kern_colmeta;
 #define KDS_FORMAT_ROW			'r'		/* normal heap-tuples */
 #define KDS_FORMAT_HASH			'h'		/* inner hash table for HashJoin */
 #define KDS_FORMAT_BLOCK		'b'		/* raw blocks for direct loading */
-#define KDS_FORMAT_COLUMN		'c'		/* columnar based storage format */
 #define KDS_FORMAT_ARROW		'a'		/* apache arrow format */
 #define KDS_FORMAT_PARQUET		'p'		/* apache parquet format */
 #define KDS_FORMAT_FALLBACK		'f'		/* CPU-fallback buffer */
@@ -789,8 +788,6 @@ struct kern_data_store {
 	/* only KDS_FORMAT_BLOCK */
 	uint32_t		block_offset;	/* offset of blocks array */
 	uint32_t		block_nloaded;	/* number of blocks already loaded by CPU */
-	/* only KDS_FORMAT_COLUMN */
-	uint32_t		column_nrooms;	/* = max_num_rows parameter */
 	/* only KDS_FORMAT_PARQUET */
 	uint32_t		parquet_row_group;	/* row-group id to be loaded */
 	bool			parquet_parallel_load; /* if parquet-reader use thread-pool */
@@ -871,18 +868,6 @@ typedef struct kern_data_store		kern_data_store;
  * |                       |  v
  * +-----------------------+ ---
  */
-
-/*
- * kern_data_extra - extra buffer of KDS_FORMAT_COLUMN
- */
-struct kern_data_extra
-{
-	uint64_t	length;
-	uint64_t	usage;
-	uint64_t	deadspace;
-	char		data[1];
-};
-typedef struct kern_data_extra		kern_data_extra;
 
 /* ----------------------------------------------------------------
  *
@@ -3433,13 +3418,6 @@ ExecLoadVarsOuterArrow(kern_context *kcxt,
 					   const kern_expression *kexp_scan_quals,
 					   const kern_data_store *kds_src,
 					   uint32_t kds_index);
-EXTERN_FUNCTION(bool)
-ExecLoadVarsOuterColumn(kern_context *kcxt,
-						const kern_expression *kexp_load_vars,
-						const kern_expression *kexp_scan_quals,
-						const kern_data_store *kds,
-						const kern_data_extra *extra,
-						uint32_t kds_index);
 PUBLIC_FUNCTION(bool)
 ExecLoadKeysFromGroupByFinal(kern_context *kcxt,
 							 const kern_data_store *kds_final,
@@ -3471,14 +3449,6 @@ ExecGiSTIndexPostQuals(kern_context *kcxt,
 					   const kern_expression *kexp_gist,
 					   const kern_expression *kexp_load,
 					   const kern_expression *kexp_join);
-EXTERN_FUNCTION(int)
-ExecKernProjection(kern_context *kcxt,
-				   kern_expression *kexp,
-				   uint32_t *combuf,
-				   kern_data_store *kds_outer,
-				   kern_data_extra *kds_extra,
-				   int num_inners,
-				   kern_data_store **kds_inners);
 EXTERN_FUNCTION(bool)
 HandleErrorIfCpuFallback(kern_context *kcxt,
 						 int depth,

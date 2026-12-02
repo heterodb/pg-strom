@@ -3759,7 +3759,6 @@ static bool
 __gpuservLaunchGpuTaskExecKernel(gpuContext *gcontext,
 								 gpuClient *gclient,
 								 CUdeviceptr m_kds_src,
-								 CUdeviceptr m_kds_extra,
 								 CUdeviceptr m_kmrels,
 								 kern_data_store *kds_dst,
 								 int part_divisor,
@@ -3926,9 +3925,8 @@ resume_kernel:
 	kern_args[1] = &kgtask;
 	kern_args[2] = &m_kmrels;
 	kern_args[3] = &m_kds_src;
-	kern_args[4] = &m_kds_extra;
-	kern_args[5] = &kds_dst;
-	kern_args[6] = &kds_fallback;
+	kern_args[4] = &kds_dst;
+	kern_args[5] = &kds_fallback;
 
 	rc = cuLaunchKernel(gcontext->cufn_kern_gpumain,
 						grid_sz, 1, 1,
@@ -4012,7 +4010,6 @@ gpuservHandleGpuTaskExec(gpuContext *gcontext,
 	kern_data_store	*kds_src = NULL;
 	kern_data_store *kds_dst = NULL;
 	CUdeviceptr		m_kds_src = 0UL;
-	CUdeviceptr		m_kds_extra = 0UL;
 	CUdeviceptr		m_kmrels = 0UL;
 	CUresult		rc;
 	uint32_t		num_inner_rels = 0;
@@ -4216,7 +4213,6 @@ gpuservHandleGpuTaskExec(gpuContext *gcontext,
 	if (__gpuservLaunchGpuTaskExecKernel(gcontext,
 										 gclient,
 										 m_kds_src,
-										 m_kds_extra,
 										 m_kmrels,
 										 kds_dst,
 										 part_divisor,
@@ -4247,7 +4243,6 @@ gpuservHandleGpuTaskExec(gpuContext *gcontext,
 			if (!__gpuservLaunchGpuTaskExecKernel(__gcontext,
 												  gclient,
 												  m_kds_src,
-												  m_kds_extra,
 												  m_kmrels,
 												  kds_dst,
 												  part_divisor,
@@ -4423,7 +4418,6 @@ gpuservHandleRightOuterJoin(gpuClient *gclient,
 			if (!__gpuservLaunchGpuTaskExecKernel(gcontext,
 												  gclient,
 												  0UL,
-												  0UL,
 												  gq_buf->m_kmrels,
 												  kds_dst,
 												  0, 0,
@@ -4485,7 +4479,6 @@ gpuservHandleRightOuterJoin(gpuClient *gclient,
 			{
 				if (!__gpuservLaunchGpuTaskExecKernel(gcontext_parts[k],
 													  gclient,
-													  0UL,
 													  0UL,
 													  gq_buf->m_kmrels,
 													  kds_dst,
