@@ -4048,7 +4048,8 @@ gpuservHandleGpuTaskExec(gpuContext *gcontext,
 		m_kds_src = gpuCacheGetKdsBuffer(gcontext,
 										 xcmd->u.gc_task.database_oid,
 										 xcmd->u.gc_task.table_oid,
-										 xcmd->u.gc_task.table_sig);
+										 xcmd->u.gc_task.table_sig,
+										 xcmd->u.gc_task.logs_sync_seq);
 		if (!m_kds_src)
 		{
 			gpuClientELog(gclient, "GPU-Cache not found (database_oid: %u, table_oid: %u, table_sig: %08x)",

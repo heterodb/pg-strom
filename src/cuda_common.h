@@ -269,6 +269,7 @@ mergeGpuPreAggGroupByBuffer(kern_context *kcxt,
 typedef struct {
     uint32_t	type;
     uint32_t	length;
+	uint64_t	log_sync_seq;
 } GpuCacheLogCommon;
 
 typedef struct {

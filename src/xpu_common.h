@@ -2872,6 +2872,7 @@ typedef struct {
 	uint32_t	table_oid;
 	uint32_t	table_sig;
 	uint32_t	cuda_dindex;
+	uint64_t	logs_sync_seq;
 	char		data[1]				__MAXALIGNED__;
 } kern_exec_task_gpucache;
 

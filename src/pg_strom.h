@@ -1103,7 +1103,8 @@ extern void		pgstrom_init_gpu_cache(void);
 extern CUdeviceptr gpuCacheGetKdsBuffer(gpuContext *gcontext,
 										uint32_t database_oid,
 										uint32_t table_oid,
-										uint32_t table_sig);
+										uint32_t table_sig,
+										uint64_t log_sync_seq);
 extern void		gpuCachePutKdsBuffer(gpuContext *gcontext);
 
 /*

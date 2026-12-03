@@ -53,6 +53,9 @@ typedef struct
 	dlist_head	hash_slots[GPUCACHE_STATE_HASH_NSLOTS];
 	struct {
 		pthread_mutex_t	pipe_mutex;
+		pg_atomic_uint64 logs_written_seq;	/* # of logs written to pipe */
+		pg_atomic_uint64 logs_fetched_seq;	/* # of logs fetched from pipe */
+		pg_atomic_uint64 logs_applied_seq;	/* # of logs applied to GPU-Cache */
 		pg_atomic_uint64 maintenance_done;
 	} gpus[1];
 } GpuCacheSharedHead;
@@ -292,7 +295,7 @@ __parseSyncTriggerOptions(int elevel,
  */
 static void
 __gpuCacheSendTxLogOne(GpuCacheDesc *gc_desc, int cuda_dindex,
-					   const GpuCacheLogCommon *gc_log)
+					   GpuCacheLogCommon *gc_log)
 {
 	pthread_mutex_t *mutex = &gpucache_shared_head->gpus[cuda_dindex].pipe_mutex;
 	int			fdesc = gpucache_pipe_write_fdesc[cuda_dindex];
@@ -301,6 +304,7 @@ __gpuCacheSendTxLogOne(GpuCacheDesc *gc_desc, int cuda_dindex,
 	size_t		off = 0;
 
 	pthreadMutexLock(mutex);
+	gc_log->log_sync_seq = pg_atomic_add_fetch_u64(&gpucache_shared_head->gpus[cuda_dindex].logs_written_seq, 1);
 	while (off < len)
 	{
 		ssize_t	nbytes;
@@ -321,7 +325,7 @@ __gpuCacheSendTxLogOne(GpuCacheDesc *gc_desc, int cuda_dindex,
 
 static void
 gpuCacheSendTxLog(GpuCacheDesc *gc_desc, int pindex,
-				  const GpuCacheLogCommon *gc_log)
+				  GpuCacheLogCommon *gc_log)
 {
 	if (pindex < 0)
 	{
@@ -1625,10 +1629,36 @@ pgstrom_gpucache_info(PG_FUNCTION_ARGS)
 		appendStringInfo(&buf, "], "
 						 "\"num_caches\" : %d, "
 						 "\"total_virtual_sz\" : %lu, "
-						 "\"total_physical_sz\" : %lu }",
+						 "\"total_physical_sz\" : %lu",
 						 num_gpucache,
 						 total_virtual_sz,
 						 total_physical_sz);
+		if (numGpuDevAttrs > 0)
+		{
+			appendStringInfo(&buf, ", \"num_logs_written\" : [");
+			for (int k=0; k < numGpuDevAttrs; k++)
+			{
+				if (k > 0)
+					appendStringInfo(&buf, ", ");
+				appendStringInfo(&buf, "%lu", pg_atomic_read_u64(&gpucache_shared_head->gpus[k].logs_written_seq));
+			}
+			appendStringInfo(&buf, "], \"num_logs_fetched\" : [");
+			for (int k=0; k < numGpuDevAttrs; k++)
+			{
+				if (k > 0)
+					appendStringInfo(&buf, ", ");
+				appendStringInfo(&buf, "%lu", pg_atomic_read_u64(&gpucache_shared_head->gpus[k].logs_fetched_seq));
+			}
+			appendStringInfo(&buf, "], \"num_logs_applied\" : [");
+			for (int k=0; k < numGpuDevAttrs; k++)
+			{
+				if (k > 0)
+					appendStringInfo(&buf, ", ");
+				appendStringInfo(&buf, "%lu", pg_atomic_read_u64(&gpucache_shared_head->gpus[k].logs_applied_seq));
+			}
+			appendStringInfo(&buf, "]");
+		}
+		appendStringInfo(&buf, " }");
 	}
 	PG_CATCH();
 	{
@@ -1729,6 +1759,8 @@ pgstromScanChunkGpuCache(pgstromTaskState *pts,
 		__xcmd.u.gc_task.table_oid    = gc_desc->table_oid;
 		__xcmd.u.gc_task.table_sig    = gc_desc->table_sig;
 		__xcmd.u.gc_task.cuda_dindex  = __cuda_dindex;
+		__xcmd.u.gc_task.logs_sync_seq =
+			pg_atomic_read_u64(&gpucache_shared_head->gpus[__cuda_dindex].logs_written_seq);
 		appendBinaryStringInfo(&pts->xcmd_buf, &__xcmd, __xcmd.length);
 
 		xcmd_iov->iov_base = pts->xcmd_buf.data;
@@ -2310,6 +2342,9 @@ pgstrom_startup_gpu_cache(void)
 	for (int k=0; k < numGpuDevAttrs; k++)
 	{
 		pthreadMutexInitShared(&gpucache_shared_head->gpus[k].pipe_mutex);
+		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].logs_written_seq, 0);
+		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].logs_fetched_seq, 0);
+		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].logs_applied_seq, 0);
 		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].maintenance_done, ULONG_MAX);
 	}
 	pos += MAXALIGN(offsetof(GpuCacheSharedHead, gpus[numGpuDevAttrs]));
@@ -2857,6 +2892,8 @@ again:
 			return false;
 		}
 	}
+	pg_atomic_add_fetch_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].logs_applied_seq,
+							gc_mstate->nitems);
 	/* ok, reset redo-log-buffer */
 	gc_mstate->nitems = 0;
 	gc_mstate->usage  = 0;
@@ -3003,11 +3040,18 @@ restart:
 static bool
 gpuCacheProcessOneRedoLog(gpuContext *gcontext, GpuCacheLogCommon *log)
 {
+	bool	retval;
+
 	if (!gpuCacheAllocMasterState(gcontext))
 		return false;
 	if (log->type == GCACHE_TX_LOG__SETUP_CACHE)
-		return gpuCacheProcessSetupCacheLog(gcontext, (GpuCacheLogSetupCache *)log);
-	return gpuCacheProcessRedoLog(gcontext, log);
+		retval = gpuCacheProcessSetupCacheLog(gcontext, (GpuCacheLogSetupCache *)log);
+	else
+		retval = gpuCacheProcessRedoLog(gcontext, log);
+	/* update logs_fetched_seq */
+	if (retval)
+		pg_atomic_monotonic_advance_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].logs_fetched_seq, log->log_sync_seq);
+	return retval;
 }
 
 /*
@@ -3140,10 +3184,14 @@ CUdeviceptr
 gpuCacheGetKdsBuffer(gpuContext *gcontext,
 					 uint32_t database_oid,
 					 uint32_t table_oid,
-					 uint32_t table_sig)
+					 uint32_t table_sig,
+					 uint64_t logs_sync_seq)
 {
 	kern_gpucache_master_state *gc_mstate;
 	CUdeviceptr	m_kds = 0UL;
+	bool		logs_flushed = false;
+	uint64_t	timeout = 0;
+
 again:
 	pthreadRWLockReadLock(&gcontext->gpucache_rwlock);
 	gc_mstate = gcontext->gpucache_master_state;
@@ -3152,11 +3200,51 @@ again:
 		kern_gpucache_data_store *kds_gc;
 		uint32_t	hindex;
 
-		/* flush pending logs if any */
-		if (gc_mstate->nitems > 0)
+		/*
+		 * Wait until logs are fetched from pipe
+		 *
+		 * gpuCacheWorkerMain increments logs_fetched_seq each time it reads a
+		 * log record from the IPC pipe. Each GpuTask that uses GPU-Cache
+		 * captures logs_written_seq when its request is issued. To bring the
+		 * cache up to the state expected by the caller, wait until
+		 * logs_fetched_seq >= the captured logs_written_seq before applying
+		 * the pending GPU-Cache logs.
+		 *
+		 * As discussed in issue #1077, if GpuCacheLogDelete records are still
+		 * queued in the pipe when gpuCacheFlushPendingLogs() runs, the affected
+		 * rows will remain unmarked. The GpuTask may then return rows that
+		 * should be invisible to it.
+		 */
+		if (logs_sync_seq > pg_atomic_read_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].logs_fetched_seq))
+		{
+			struct timeval tv;
+
+			pthreadRWLockUnlock(&gcontext->gpucache_rwlock);
+			gettimeofday(&tv, NULL);
+			if (timeout == 0)
+				timeout = tv.tv_sec * 1000L + tv.tv_usec / 1000 + 10000L;	/* 10sec timeout */
+			else if (tv.tv_sec * 1000L + tv.tv_usec / 1000 > timeout)
+				return 0UL;		/* !timeout! */
+			pg_usleep(10L);
+			goto again;
+		}
+		/*
+		 * Flush pending logs if any
+		 *
+		 * Once logs_fetched_seq reaches or exceeds the logs_written_seq
+		 * captured by this GpuTask, gpuCacheFlushPendingLogs() brings the
+		 * GPU-Cache in GPU memory up to at least the state the task requires.
+		 *
+		 * There is therefore no need for the same thread to keep flushing
+		 * logs while gc_mstate->nitems > 0. Any remaining update logs can
+		 * be applied later by the maintenance worker or when another
+		 * GpuTask runs.
+		 */
+		if (!logs_flushed && gc_mstate->nitems > 0)
 		{
 			pthreadRWLockUnlock(&gcontext->gpucache_rwlock);
 			gpuCacheFlushPendingLogs(gcontext, false);
+			logs_flushed = true;
 			goto again;
 		}
 		hindex = gpuCacheHashValue(database_oid,
