@@ -1052,7 +1052,6 @@ kern_gpujoin_main(kern_session_info *session,
 				  kern_gputask *kgtask,
 				  kern_multirels *kmrels,
 				  kern_data_store *kds_src,
-				  kern_data_extra *kds_extra,
 				  kern_data_store *kds_dst,
 				  kern_data_store *kds_fallback)
 {
@@ -1134,7 +1133,6 @@ kern_gpujoin_main(kern_session_info *session,
 			/* LOAD FROM THE SOURCE */
 			depth = execGpuScanLoadSource(kcxt, wp,
 										  kds_src,
-										  kds_extra,
 										  SESSION_KEXP_LOAD_VARS(session, 0),
 										  SESSION_KEXP_SCAN_QUALS(session),
 										  SESSION_KEXP_MOVE_VARS(session, 0),

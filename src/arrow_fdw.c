@@ -2572,6 +2572,8 @@ arrowFdwSendMetadataPrefetch(const ArrowFileInfo *af_info)
 		buffer = af_info->raw_footer;
 		remained = MAXALIGN(af_info->raw_footer_sz);
 	}
+	arrow_metadata_cache->metadata_prefetch_count++;
+	arrow_metadata_cache->metadata_prefetch_length += rawmeta->length;
 bailout:
 	pthreadMutexUnlock(&arrow_metadata_cache->metadata_prefetch_mutex);
 }
@@ -2727,10 +2729,12 @@ readArrowFile(const char *filename, ArrowFileInfo *af_info, bool missing_ok)
 		elog(ERROR, "DictionaryBatch is not supported at '%s'", filename);
 	Assert(af_info->footer._num_dictionaries == 0);
 	/* prefetch parquet metadata */
+#if 1
 	if (af_info->footer.version == ArrowMetadataVersion__Parquet_V2_6 ||
 		af_info->footer.version == ArrowMetadataVersion__Parquet_V2_4 ||
 		af_info->footer.version == ArrowMetadataVersion__Parquet_V1_0)
 		arrowFdwSendMetadataPrefetch(af_info);
+#endif
 	return true;
 }
 
@@ -4012,7 +4016,7 @@ arrowFdwSetupIOvector(RecordBatchState *rb_state,
 	con->rb_offset = rb_state->rb_offset;
 	con->f_offset  = ~0UL;	/* invalid offset */
 	con->m_offset  = 0;
-	con->kds_head_sz = KDS_HEAD_LENGTH(kds) + kds->arrow_virtual_usage;
+	con->kds_head_sz = KDS_HEAD_LENGTH(kds);
 	con->depth = 0;
 	con->io_index = -1;		/* invalid index */
 	for (int j=0; j < kds->ncols; j++)
@@ -4282,8 +4286,7 @@ __arrowFdwSetupKDSHead(Relation relation,
 			kds->parquet_cache_enabled = default_parquet_cache_enabled;
 	}
 	kds->parquet_row_group = rb_state->rb_index;
-	kds->arrow_virtual_usage = (chunk_buffer->len
-								- (head_off + KDS_HEAD_LENGTH(kds)));
+	kds->head_sz = (chunk_buffer->len - head_off);
 	return kds;
 }
 
@@ -4321,7 +4324,7 @@ arrowFdwFillupRecordBatch(Relation relation,
 	enlargeLargeStringInfo(chunk_buffer, kds->length);
 	kds = (kern_data_store *)chunk_buffer->data;
 	filp = PathNameOpenFile(af_state->filename, O_RDONLY | PG_BINARY);
-	base = (char *)kds + KDS_HEAD_LENGTH(kds) + kds->arrow_virtual_usage;
+	base = (char *)kds + KDS_HEAD_LENGTH(kds);
 	for (int i=0; i < iovec->nr_chunks; i++)
 	{
 		strom_io_chunk *ioc = &iovec->ioc[i];

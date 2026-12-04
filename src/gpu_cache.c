@@ -47,12 +47,16 @@ typedef struct
 #define GPUCACHE_STATE_HASH_NSLOTS		509
 typedef struct
 {
-	pg_atomic_uint32 maintenance;
+	pg_atomic_uint64 maintenance_seq;
 	pthread_mutex_t hash_mutex;
 	dlist_head	free_list;
 	dlist_head	hash_slots[GPUCACHE_STATE_HASH_NSLOTS];
 	struct {
 		pthread_mutex_t	pipe_mutex;
+		pg_atomic_uint64 logs_written_seq;	/* # of logs written to pipe */
+		pg_atomic_uint64 logs_fetched_seq;	/* # of logs fetched from pipe */
+		pg_atomic_uint64 logs_applied_seq;	/* # of logs applied to GPU-Cache */
+		pg_atomic_uint64 maintenance_done;
 	} gpus[1];
 } GpuCacheSharedHead;
 
@@ -68,22 +72,25 @@ typedef struct
 } GpuCacheRelSignature;
 
 /*
- * GpuCacheRelDesc
+ * GpuCacheDesc
  */
 struct GpuCacheDesc
 {
 	Oid			table_oid;
 	uint32_t	table_sig;
 	TransactionId xid;
+	/* --- above fields are hash key --- */
+	TransactionId top_xid;
 	gpumask_t	gpumask;
 	size_t		gpucache_sz;
 	GpuCacheSharedState *gc_sstate;
+	int8_t		has_dropped_attrs;	/* -1 means unknown */
 	bool		drop_on_rollback;
 	bool		drop_on_commit;
 	uint32_t	nitems;
-	StringInfoData buf;	/* array of PendingCtidItem */
+	StringInfoData buf;		/* array of PendingCtidItem */
 	int			nr_gpus;
-	int			pindex[1];
+	int			cuda_dindex[1];	/* reverse map pindex -> GPU device id */
 };
 
 typedef struct
@@ -220,30 +227,60 @@ __parseSyncTriggerOptions(int elevel,
 			else if (strcmp(key, "cache_size") == 0)
 			{
 				char   *end;
+				long	lval = strtol(val, &end, 10);
+				int		shift = 0;
 
-				gpucache_sz = strtol(val, &end, 10);
+				if (lval < 0)
+				{
+					elog(elevel, "gpucache: invalid cache_size [%s]", val);
+					return false;
+				}
 				if (strcasecmp(end, "g") == 0 || strcasecmp(end, "gb") == 0)
-					gpucache_sz <<= 30;
+					shift = 30;
 				else if (strcasecmp(end, "m") == 0 || strcasecmp(end, "mb") == 0)
-					gpucache_sz <<= 20;
+					shift = 20;
 				else if (strcasecmp(end, "k") == 0 || strcasecmp(end, "kb") == 0)
-					gpucache_sz <<= 10;
+					shift = 10;
 				else if (*end != '\0')
 				{
 					elog(elevel, "gpucache: invalid cache_size [%s]", val);
 					return false;
 				}
-				if (gpucache_sz < (64UL<<20))
+				/* the unit shift must not overflow */
+				if (lval > (LONG_MAX >> shift))
+				{
+					elog(elevel, "gpucache: invalid cache_size [%s]", val);
+					return false;
+				}
+				lval <<= shift;
+				if (lval < (64UL<<20))
 				{
 					elog(elevel, "gpucache: too small cache_size [%s], at least 64MB", val);
 					return false;
 				}
+				gpucache_sz = lval;
 			}
 			else
 			{
 				elog(elevel, "gpucache: unknown option [%s]=[%s]", key, val);
 				return false;
 			}
+		}
+	}
+	/* GPU-Cache size is also restricted to 2xGPU RAM size */
+	for (int k=0; k < numGpuDevAttrs; k++)
+	{
+		const GpuDevAttributes *dattr = &gpuDevAttrs[k];
+
+		if ((gpumask & (1UL<<k)) == 0)
+			continue;
+		if (gpucache_sz > 2 * dattr->DEV_TOTAL_MEMSZ)
+		{
+			elog(elevel, "gpucache: too large cache_size [%s] for GPU-%d [RAM: %s]",
+				 format_bytesz(gpucache_sz),
+				 k,
+				 format_bytesz(dattr->DEV_TOTAL_MEMSZ));
+			return false;
 		}
 	}
 	if (p_gpumask)
@@ -257,16 +294,17 @@ __parseSyncTriggerOptions(int elevel,
  * gpuCacheSendTxLog
  */
 static void
-__gpuCacheSendTxLogOne(GpuCacheDesc *gc_desc, int pindex,
-					   const GpuCacheLogCommon *gc_log)
+__gpuCacheSendTxLogOne(GpuCacheDesc *gc_desc, int cuda_dindex,
+					   GpuCacheLogCommon *gc_log)
 {
-	pthread_mutex_t *mutex = &gpucache_shared_head->gpus[pindex].pipe_mutex;
-	int			fdesc = gpucache_pipe_write_fdesc[pindex];
+	pthread_mutex_t *mutex = &gpucache_shared_head->gpus[cuda_dindex].pipe_mutex;
+	int			fdesc = gpucache_pipe_write_fdesc[cuda_dindex];
 	const char *buf = (const char *)gc_log;
 	size_t		len = gc_log->length;
 	size_t		off = 0;
 
 	pthreadMutexLock(mutex);
+	gc_log->log_sync_seq = pg_atomic_add_fetch_u64(&gpucache_shared_head->gpus[cuda_dindex].logs_written_seq, 1);
 	while (off < len)
 	{
 		ssize_t	nbytes;
@@ -287,18 +325,18 @@ __gpuCacheSendTxLogOne(GpuCacheDesc *gc_desc, int pindex,
 
 static void
 gpuCacheSendTxLog(GpuCacheDesc *gc_desc, int pindex,
-				  const GpuCacheLogCommon *gc_log)
+				  GpuCacheLogCommon *gc_log)
 {
 	if (pindex < 0)
 	{
 		/* broadcast */
 		for (int i=0; i < gc_desc->nr_gpus; i++)
-			__gpuCacheSendTxLogOne(gc_desc, gc_desc->pindex[i], gc_log);
+			__gpuCacheSendTxLogOne(gc_desc, gc_desc->cuda_dindex[i], gc_log);
 	}
 	else
 	{
 		assert(pindex < gc_desc->nr_gpus);
-		__gpuCacheSendTxLogOne(gc_desc, pindex, gc_log);
+		__gpuCacheSendTxLogOne(gc_desc, gc_desc->cuda_dindex[pindex], gc_log);
 	}
 }
 
@@ -702,6 +740,7 @@ found:
 static GpuCacheDesc *
 lookupGpuCacheDescRaw(Oid table_oid,
 					  uint32_t table_sig,
+					  TransactionId top_xid,
 					  TransactionId xid,
 					  gpumask_t gpumask,
 					  size_t gpucache_sz)
@@ -716,7 +755,7 @@ lookupGpuCacheDescRaw(Oid table_oid,
 
 		memset(&hctl, 0, sizeof(hctl));
 		hctl.keysize = offsetof(GpuCacheDesc, xid) + sizeof(TransactionId);
-		hctl.entrysize = offsetof(GpuCacheDesc, pindex[numGpuDevAttrs]);
+		hctl.entrysize = offsetof(GpuCacheDesc, cuda_dindex[numGpuDevAttrs]);
 		hctl.hcxt = CacheMemoryContext;
 		gpucache_table_desc_htab = hash_create("GPU-Cache Descriptor",
 											   128,
@@ -735,9 +774,11 @@ lookupGpuCacheDescRaw(Oid table_oid,
 						&found);
 	if (!found)
 	{
+		entry->top_xid = top_xid;
 		entry->gpumask = gpumask;
 		entry->gpucache_sz = gpucache_sz;
 		entry->gc_sstate = NULL;
+		entry->has_dropped_attrs = -1;
 		entry->drop_on_rollback = false;
 		entry->drop_on_commit = false;
 		entry->nitems = 0;
@@ -746,7 +787,7 @@ lookupGpuCacheDescRaw(Oid table_oid,
 		for (int i=0, k=0; i < numGpuDevAttrs; i++)
 		{
 			if ((gpumask & (1UL<<i)) != 0)
-				entry->pindex[k++] = i;
+				entry->cuda_dindex[k++] = i;
 			assert(k <= entry->nr_gpus);
 		}
 		entry->gc_sstate = getGpuCacheSharedState(MyDatabaseId,
@@ -774,6 +815,7 @@ lookupGpuCacheDesc(Relation relation)
 	if (table_sig != 0U)
 		gc_desc = lookupGpuCacheDescRaw(RelationGetRelid(relation),
 										table_sig,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
@@ -840,6 +882,7 @@ getCtidHash(ItemPointer p_ctid)
  */
 static void
 __setupGpuCacheTupleItem(StringInfo buf,
+						 GpuCacheDesc *gc_desc,
 						 Relation rel,
 						 HeapTuple tuple,
 						 TransactionId xmin,
@@ -847,29 +890,51 @@ __setupGpuCacheTupleItem(StringInfo buf,
 {
 	TupleDesc	tupdesc = RelationGetDescr(rel);
 	HeapTupleHeader htup = tuple->t_data;
-	uint8_t	   *nullmap = NULL;
+	uint8_t	   *src_nullmap = NULL;
+	uint8_t	   *dst_nullmap = NULL;
 	int			nattrs = Min(HeapTupleHeaderGetNatts(tuple->t_data), tupdesc->natts);
 	int			base = buf->len;
+	uint16_t	t_infomask = 0;
 	uint32_t	head_sz;
 	uint32_t	hoff, diff;
 	kern_tupitem *tupitem;
 	kern_tupitem_xact_attrs *xattrs;
 	static uint64_t zero = 0;
 
-	assert(base == MAXALIGN(base));
+	/* check whether any dropped attributes */
+	if (gc_desc->has_dropped_attrs < 0)
+	{
+		bool	__has_dropped_attrs = false;
+
+		for (int j=0; j < tupdesc->natts; j++)
+		{
+			Form_pg_attribute attr = TupleDescAttr(tupdesc, j);
+
+			if (attr->attisdropped)
+			{
+				__has_dropped_attrs = true;
+				break;
+			}
+		}
+		gc_desc->has_dropped_attrs = (__has_dropped_attrs ? 1 : 0);
+	}
+
 	/* allocation of the header portion first */
+	assert(base == MAXALIGN(base));
 	if (HeapTupleHasNulls(tuple))
 	{
-		nullmap = htup->t_bits;
-		head_sz = MAXALIGN(offsetof(kern_tupitem, t_bits)
-						   + BITMAPLEN(nattrs)
-						   + sizeof(kern_tupitem_xact_attrs));
+		src_nullmap = htup->t_bits;
+		dst_nullmap = (uint8_t *)alloca(BITMAPLEN(nattrs));
+		t_infomask |= HEAP_HASNULL;
 	}
-	else
+	else if (gc_desc->has_dropped_attrs)
 	{
-		head_sz = MAXALIGN(offsetof(kern_tupitem, t_bits)
-						   + sizeof(kern_tupitem_xact_attrs));
+		dst_nullmap = (uint8_t *)alloca(BITMAPLEN(nattrs));
+		t_infomask |= HEAP_HASNULL;
 	}
+	head_sz = MAXALIGN(offsetof(kern_tupitem, t_bits)
+					   + (dst_nullmap ? BITMAPLEN(nattrs) : 0)
+					   + sizeof(kern_tupitem_xact_attrs));
 	enlargeStringInfo(buf, head_sz);
 	memset(buf->data + buf->len, 0, head_sz);
 	buf->len += head_sz;
@@ -880,17 +945,28 @@ __setupGpuCacheTupleItem(StringInfo buf,
 		Form_pg_attribute attr = TupleDescAttr(tupdesc, j);
 		int		alignval = typealign_get_width(attr->attalign);
 
-		if (nullmap && att_isnull(j, nullmap))
+		if (src_nullmap && att_isnull(j, src_nullmap))
+		{
+			dst_nullmap[(j>>3)] &= ~(1U<<(j&7));
 			continue;
-		if (attr->attisdropped)
-			continue;
+		}
 		if (attr->attbyval || attr->attlen > 0)
 		{
 			hoff = TYPEALIGN(alignval, hoff);
-			diff = TYPEALIGN(alignval, buf->len) - buf->len;
-			if (diff > 0)
-				appendBinaryStringInfo(buf, (char *)&zero, diff);
-			appendBinaryStringInfo(buf, (char *)htup + hoff, attr->attlen);
+			if (!attr->attisdropped)
+			{
+				diff = TYPEALIGN(alignval, buf->len) - buf->len;
+				if (diff > 0)
+					appendBinaryStringInfo(buf, (char *)&zero, diff);
+				appendBinaryStringInfo(buf, (char *)htup + hoff, attr->attlen);
+				if (dst_nullmap)
+					dst_nullmap[(j>>3)] |= (1U<<(j&7));
+			}
+			else
+			{
+				/* inject NULL, instead of the dropped attribute */
+				dst_nullmap[(j>>3)] &= ~(1U<<(j&7));
+			}
 			hoff += attr->attlen;
 		}
 		else if (attr->attlen == -1)
@@ -903,16 +979,27 @@ __setupGpuCacheTupleItem(StringInfo buf,
 			addr = (char *)htup + hoff;
 			hoff += VARSIZE_ANY(addr);
 
-			datum = pg_detoast_datum_packed(addr);
-			if (VARATT_IS_4B(datum))
+			if (!attr->attisdropped)
 			{
-				diff = TYPEALIGN(alignval, buf->len) - buf->len;
-				if (diff > 0)
-					appendBinaryStringInfo(buf, (char *)&zero, diff);
+				datum = pg_detoast_datum_packed(addr);
+				if (VARATT_IS_4B(datum))
+				{
+					diff = TYPEALIGN(alignval, buf->len) - buf->len;
+					if (diff > 0)
+						appendBinaryStringInfo(buf, (char *)&zero, diff);
+				}
+				appendBinaryStringInfo(buf, (char *)datum, VARSIZE_ANY(datum));
+				if (dst_nullmap)
+					dst_nullmap[(j>>3)] |= (1U<<(j&7));
+				t_infomask |= HEAP_HASVARWIDTH;
+				if (datum != addr)
+					pfree(datum);
 			}
-			appendBinaryStringInfo(buf, (char *)datum, VARSIZE_ANY(datum));
-			if (datum != addr)
-				pfree(datum);
+			else
+			{
+				/* inject NULL, instead of the dropped attribute */
+				dst_nullmap[(j>>3)] &= ~(1U<<(j&7));
+			}
 		}
 		else
 		{
@@ -930,10 +1017,10 @@ __setupGpuCacheTupleItem(StringInfo buf,
 	tupitem->hash  = getCtidHash(&tuple->t_self);
 	tupitem->has_xact_attrs = true;
 	tupitem->t_infomask2 = nattrs;
-	tupitem->t_infomask  = htup->t_infomask;
+	tupitem->t_infomask  = t_infomask;
 	tupitem->t_hoff = head_sz + MINIMAL_TUPLE_OFFSET;
-	if (nullmap)
-		memcpy(tupitem->t_bits, nullmap, BITMAPLEN(nattrs));
+	if (dst_nullmap)
+		memcpy(tupitem->t_bits, dst_nullmap, BITMAPLEN(nattrs));
 	xattrs = KERN_TUPITEM_GET_XACT_ATTRS(tupitem);
 	xattrs->xmin = xmin;
 	xattrs->xmax = xmax;
@@ -957,14 +1044,14 @@ __gpuCacheInsertLog(GpuCacheDesc *gc_desc,
 	/* setup INSERT log */
 	initStringInfo(&buf);
 	buf.len = offsetof(GpuCacheLogInsert, tupitem);
-	__setupGpuCacheTupleItem(&buf, rel, tuple, xmin, xmax);
+	__setupGpuCacheTupleItem(&buf, gc_desc, rel, tuple, xmin, xmax);
 	ins = (GpuCacheLogInsert *)buf.data;
 	ins->c.type = GCACHE_TX_LOG__INSERT;
 	ins->c.length = buf.len;
 	ins->database_oid = MyDatabaseId;
 	ins->table_oid = gc_desc->table_oid;
 	ins->table_sig = gc_desc->table_sig;
-	pindex = gc_desc->pindex[ins->tupitem.hash % gc_desc->nr_gpus];
+	pindex = (ins->tupitem.hash % gc_desc->nr_gpus);
 	/* also write out pending ctid */
 	if (xmin != FrozenTransactionId ||
 		xmax != InvalidTransactionId)
@@ -989,7 +1076,7 @@ __gpuCacheDeleteLog(GpuCacheDesc *gc_desc, const HeapTuple tuple)
 	GpuCacheLogDelete del;
 	PendingCtidItem pci;
 	uint32_t	hash = getCtidHash(&tuple->t_self);
-	int			pindex = gc_desc->pindex[hash % gc_desc->nr_gpus];
+	int			pindex = (hash % gc_desc->nr_gpus);
 	/* setup DELETE log */
 	del.c.type = GCACHE_TX_LOG__DELETE;
 	del.c.length = sizeof(del);
@@ -1232,7 +1319,7 @@ __gpuCacheInitialLoad(GpuCacheDesc *gc_desc, Relation rel)
 			{
 				pg_atomic_exchange_u32(&gc_sstate->phase,
 									   GPUCACHE_PHASE__IS_CORRUPTED);
-				pg_atomic_fetch_and_u32(&gpucache_shared_head->maintenance, 1);
+				pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
 				PG_RE_THROW();
 			}
 			PG_END_TRY();
@@ -1308,8 +1395,23 @@ PG_FUNCTION_INFO_V1(pgstrom_gpucache_apply_redo);
 PUBLIC_FUNCTION(Datum)
 pgstrom_gpucache_apply_redo(PG_FUNCTION_ARGS)
 {
-	pg_atomic_fetch_and_u32(&gpucache_shared_head->maintenance, 1);
+	uint64_t	maintenance;
+	
+	maintenance = pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
+	for (int k=0; k < numGpuDevAttrs; k++)
+	{
+		pg_atomic_uint64 *ptr = &gpucache_shared_head->gpus[k].maintenance_done;
 
+		for (;;)
+		{
+			uint64_t	progress = pg_atomic_read_u64(ptr);
+
+			if (progress >= maintenance)
+				break;
+			CHECK_FOR_INTERRUPTS();
+			pg_usleep(50000L);	/* 50ms */
+		}
+	}
 	PG_RETURN_VOID();
 }
 
@@ -1327,7 +1429,7 @@ pgstrom_gpucache_compaction(PG_FUNCTION_ARGS)
 	{
 		pthreadMutexLock(&gpucache_shared_head->hash_mutex);
 		gc_desc->gc_sstate->req_compaction |= gc_desc->gpumask;
-		pg_atomic_fetch_and_u32(&gpucache_shared_head->maintenance, 1);
+		pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
 		pthreadMutexUnlock(&gpucache_shared_head->hash_mutex);
 	}
 	else
@@ -1357,7 +1459,7 @@ pgstrom_gpucache_recovery(PG_FUNCTION_ARGS)
 										   &expected,
 										   GPUCACHE_PHASE__NOT_BUILT))
 		{
-			pg_atomic_fetch_and_u32(&gpucache_shared_head->maintenance, 1);
+			pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
 		}
 		else
 		{
@@ -1444,8 +1546,8 @@ append_gpucache_info(StringInfo buf,
 								 ", \"usage\" : %lu"
 								 ", \"dead_nitems\" : %u"
 								 ", \"dead_space\" : %lu"
-								 ", \"virtual_mem_sz : \"%lu\""
-								 ", \"physical_mem_sz : \"%lu\""
+								 ", \"virtual_mem_sz\" : %lu"
+								 ", \"physical_mem_sz\" : %lu"
 								 "}",
 								 k,
 								 __nitems,
@@ -1527,10 +1629,36 @@ pgstrom_gpucache_info(PG_FUNCTION_ARGS)
 		appendStringInfo(&buf, "], "
 						 "\"num_caches\" : %d, "
 						 "\"total_virtual_sz\" : %lu, "
-						 "\"total_physical_sz\" : %lu }",
+						 "\"total_physical_sz\" : %lu",
 						 num_gpucache,
 						 total_virtual_sz,
 						 total_physical_sz);
+		if (numGpuDevAttrs > 0)
+		{
+			appendStringInfo(&buf, ", \"num_logs_written\" : [");
+			for (int k=0; k < numGpuDevAttrs; k++)
+			{
+				if (k > 0)
+					appendStringInfo(&buf, ", ");
+				appendStringInfo(&buf, "%lu", pg_atomic_read_u64(&gpucache_shared_head->gpus[k].logs_written_seq));
+			}
+			appendStringInfo(&buf, "], \"num_logs_fetched\" : [");
+			for (int k=0; k < numGpuDevAttrs; k++)
+			{
+				if (k > 0)
+					appendStringInfo(&buf, ", ");
+				appendStringInfo(&buf, "%lu", pg_atomic_read_u64(&gpucache_shared_head->gpus[k].logs_fetched_seq));
+			}
+			appendStringInfo(&buf, "], \"num_logs_applied\" : [");
+			for (int k=0; k < numGpuDevAttrs; k++)
+			{
+				if (k > 0)
+					appendStringInfo(&buf, ", ");
+				appendStringInfo(&buf, "%lu", pg_atomic_read_u64(&gpucache_shared_head->gpus[k].logs_applied_seq));
+			}
+			appendStringInfo(&buf, "]");
+		}
+		appendStringInfo(&buf, " }");
 	}
 	PG_CATCH();
 	{
@@ -1615,7 +1743,7 @@ pgstromScanChunkGpuCache(pgstromTaskState *pts,
 	if (gpucache_count < gc_desc->nr_gpus)
 	{
 		XpuCommand	__xcmd;
-		int			__cuda_dindex = gc_desc->pindex[gpucache_count];
+		int			__cuda_dindex = gc_desc->cuda_dindex[gpucache_count];
 
 		if (!__gpuCacheInitialLoad(gc_desc, ptss->scan_rel))
 			elog(ERROR, "gpucache: corrupted GPU-Cache for '%s'",
@@ -1631,6 +1759,8 @@ pgstromScanChunkGpuCache(pgstromTaskState *pts,
 		__xcmd.u.gc_task.table_oid    = gc_desc->table_oid;
 		__xcmd.u.gc_task.table_sig    = gc_desc->table_sig;
 		__xcmd.u.gc_task.cuda_dindex  = __cuda_dindex;
+		__xcmd.u.gc_task.logs_sync_seq =
+			pg_atomic_read_u64(&gpucache_shared_head->gpus[__cuda_dindex].logs_written_seq);
 		appendBinaryStringInfo(&pts->xcmd_buf, &__xcmd, __xcmd.length);
 
 		xcmd_iov->iov_base = pts->xcmd_buf.data;
@@ -1731,6 +1861,7 @@ __gpuCacheCallbackOnAlterTable(Oid table_oid)
 	{
 	    gc_desc = lookupGpuCacheDescRaw(table_oid,
 										old_signature,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										old_gpumask,
 										old_gpucache_sz);
@@ -1743,6 +1874,7 @@ __gpuCacheCallbackOnAlterTable(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										new_signature,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										new_gpumask,
 										new_gpucache_sz);
@@ -1833,6 +1965,7 @@ __gpuCacheOnDropRelation(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										table_sig,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
@@ -1871,6 +2004,7 @@ __gpuCacheOnDropTrigger(Oid trigger_oid)
 		{
 			gc_desc = lookupGpuCacheDescRaw(table_oid,
 											table_sig,
+											GetTopTransactionId(),
 											GetCurrentTransactionId(),
 											gpumask,
 											gpucache_sz);
@@ -1880,6 +2014,31 @@ __gpuCacheOnDropTrigger(Oid trigger_oid)
 	}
     systable_endscan(sscan);
     table_close(srel, AccessShareLock);
+}
+
+static void
+__gpuCacheOnDropDatabase(Oid database_oid)
+{
+	assert(database_oid != MyDatabaseId);
+	pthreadMutexLock(&gpucache_shared_head->hash_mutex);
+	for (int hindex=0; hindex < GPUCACHE_STATE_HASH_NSLOTS; hindex++)
+	{
+		dlist_mutable_iter iter;
+
+		dlist_foreach_modify(iter, &gpucache_shared_head->hash_slots[hindex])
+		{
+			GpuCacheSharedState *gc_sstate
+				= dlist_container(GpuCacheSharedState,
+								  chain, iter.cur);
+			if (gc_sstate->database_oid == database_oid)
+			{
+				dlist_delete(&gc_sstate->chain);
+				dlist_push_tail(&gpucache_shared_head->free_list, &gc_sstate->chain);
+			}
+		}
+	}
+	pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
+	pthreadMutexUnlock(&gpucache_shared_head->hash_mutex);
 }
 
 static void
@@ -1898,6 +2057,7 @@ __gpuCacheTruncateLog(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										table_sig,
+										GetTopTransactionId(),
 										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
@@ -1957,6 +2117,11 @@ gpuCacheObjectAccess(ObjectAccessType access,
 			/* DROP TRIGGER */
 			__gpuCacheOnDropTrigger(objectId);
 		}
+		else if (classId == DatabaseRelationId)
+		{
+			/* DROP DATABASE */
+			__gpuCacheOnDropDatabase(objectId);
+		}
 	}
 	else if (access == OAT_TRUNCATE)
 	{
@@ -1987,7 +2152,7 @@ releaseGpuCacheDesc(GpuCacheDesc *gc_desc, bool normal_commit)
 		dlist_delete(&gc_sstate->chain);
 		dlist_push_tail(&gpucache_shared_head->free_list, &gc_sstate->chain);
 		pthreadMutexUnlock(&gpucache_shared_head->hash_mutex);
-		pg_atomic_fetch_and_u32(&gpucache_shared_head->maintenance, 1);
+		pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
 
 		hash_search(gpucache_table_desc_htab,
 					gc_desc, HASH_REMOVE, NULL);
@@ -2064,7 +2229,8 @@ gpuCacheXactCallback(XactEvent event, void *arg)
 		hash_seq_init(&hseq, gpucache_table_desc_htab);
 		while ((gc_desc = hash_seq_search(&hseq)) != NULL)
 		{
-			if (gc_desc->xid == curr_xid)
+			if (gc_desc->xid == curr_xid ||
+				gc_desc->top_xid == curr_xid)
 				releaseGpuCacheDesc(gc_desc, normal_commit);
 		}
 	}
@@ -2098,6 +2264,15 @@ gpuCacheSubXactCallback(SubXactEvent event,
 		hash_seq_init(&hseq, gpucache_table_desc_htab);
 		while ((gc_desc = hash_seq_search(&hseq)) != NULL)
 		{
+			/*
+			 * An aborted subtransaction can never commit, so we can undo its changes
+			 * immediately without waiting for the top-level transaction to commit or
+			 * abort.
+			 *
+			 * Changes made by a subcommitted subtransaction become final only if the
+			 * top-level transaction commits. We therefore defer finalizing or undoing
+			 * those changes until gpuCacheXactCallback() runs.
+			 */
 			if (gc_desc->xid == curr_xid)
 				releaseGpuCacheDesc(gc_desc, false);
 		}
@@ -2165,7 +2340,13 @@ pgstrom_startup_gpu_cache(void)
 		dlist_init(&gpucache_shared_head->hash_slots[i]);
 	pthreadMutexInitShared(&gpucache_shared_head->hash_mutex);
 	for (int k=0; k < numGpuDevAttrs; k++)
+	{
 		pthreadMutexInitShared(&gpucache_shared_head->gpus[k].pipe_mutex);
+		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].logs_written_seq, 0);
+		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].logs_fetched_seq, 0);
+		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].logs_applied_seq, 0);
+		pg_atomic_init_u64(&gpucache_shared_head->gpus[k].maintenance_done, ULONG_MAX);
+	}
 	pos += MAXALIGN(offsetof(GpuCacheSharedHead, gpus[numGpuDevAttrs]));
 
 	for (int k=0; k < pgstrom_gpucache_max_relation_entries; k++)
@@ -2300,6 +2481,8 @@ gpuCacheAllocMasterState(gpuContext *gcontext)
 		memset((void *)m_bufptr, 0, offsetof(kern_gpucache_master_state, log_items));
 		gcontext->gpucache_master_state = (kern_gpucache_master_state *)m_bufptr;
 		gcontext->gpucache_master_state->length = bufsz;
+		/* inform backend processes GPU-Cache is valid on this device */
+		pg_atomic_write_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].maintenance_done, 0);
 	}
 	return true;
 }
@@ -2322,36 +2505,31 @@ gpuCacheReleaseMasterState(gpuContext *gcontext)
 /*
  * __gpuCacheMarkAsCorrupted
  */
-static kern_gpucache_data_store *
-__gpuCacheMarkAsCorrupted(kern_gpucache_data_store *curr)
+static void
+__gpuCacheMarkAsCorrupted(Oid database_oid,
+						  Oid table_oid,
+						  uint32_t table_sig)
 {
-	kern_gpucache_data_store *next = curr->next;
 	dlist_iter	iter;
-	CUresult	rc;
-	uint32_t	hindex = gpuCacheHashValue(curr->database_oid,
-										   curr->table_oid,
-										   curr->table_sig) % GPUCACHE_STATE_HASH_NSLOTS;
+	uint32_t	hindex = gpuCacheHashValue(database_oid,
+										   table_oid,
+										   table_sig) % GPUCACHE_STATE_HASH_NSLOTS;
 	pthreadMutexLock(&gpucache_shared_head->hash_mutex);
 	dlist_foreach(iter, &gpucache_shared_head->hash_slots[hindex])
 	{
 		GpuCacheSharedState *gc_sstate = dlist_container(GpuCacheSharedState,
 														 chain, iter.cur);
-		if (gc_sstate->database_oid == curr->database_oid &&
-			gc_sstate->table_oid    == curr->table_oid &&
-			gc_sstate->table_sig    == curr->table_sig)
+		if (gc_sstate->database_oid == database_oid &&
+			gc_sstate->table_oid    == table_oid &&
+			gc_sstate->table_sig    == table_sig)
 		{
 			pg_atomic_write_u32(&gc_sstate->phase,
 								GPUCACHE_PHASE__IS_CORRUPTED);
 		}
 	}
 	/* notify other GPU-Cache services to release corrupted caches */
-	pg_atomic_fetch_and_u32(&gpucache_shared_head->maintenance, 1);
+	pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
 	pthreadMutexUnlock(&gpucache_shared_head->hash_mutex);
-	/* release the corrupted buffer */
-	rc = cuMemFree((CUdeviceptr)curr);
-	if (rc != CUDA_SUCCESS)
-		__GC_LOG("failed on cuMemFree: %s", cuStrError(rc));
-	return next;
 }
 
 /*
@@ -2478,7 +2656,14 @@ gpuCacheExecCompactionNoLock(gpuContext *gcontext)
 				else
 				{
 					/* failed on compaction */
-					kern_gpucache_data_store *next = __gpuCacheMarkAsCorrupted(curr);
+					kern_gpucache_data_store *next = curr->next;
+
+					__gpuCacheMarkAsCorrupted(curr->database_oid,
+											  curr->table_oid,
+											  curr->table_sig);
+					rc = cuMemFree((CUdeviceptr)curr);
+					if (rc != CUDA_SUCCESS)
+						__GC_LOG("failed on cuMemFree: %s", cuStrError(rc));
 					if (prev)
 						prev->next = next;
 					else
@@ -2489,7 +2674,14 @@ gpuCacheExecCompactionNoLock(gpuContext *gcontext)
 			else if (consumed > curr->kds.length)
 			{
 				/* compaction does not make sense, corrupted */
-				kern_gpucache_data_store *next = __gpuCacheMarkAsCorrupted(curr);
+				kern_gpucache_data_store *next = curr->next;
+
+				__gpuCacheMarkAsCorrupted(curr->database_oid,
+										  curr->table_oid,
+										  curr->table_sig);
+				rc = cuMemFree((CUdeviceptr)curr);
+				if (rc != CUDA_SUCCESS)
+					__GC_LOG("failed on cuMemFree: %s", cuStrError(rc));
 				if (prev)
 					prev->next = next;
 				else
@@ -2507,7 +2699,7 @@ gpuCacheExecCompactionNoLock(gpuContext *gcontext)
  *
  * NOTE: caller must hold exclusive lock
  */
-static void
+static kern_gpucache_data_store *
 __gpuCacheMaintenanceCompaction(gpuContext *gcontext,
 								GpuCacheSharedState *gc_sstate,
 								kern_gpucache_data_store *curr,
@@ -2524,14 +2716,16 @@ __gpuCacheMaintenanceCompaction(gpuContext *gcontext,
 	{
 		/* success */
 		assert(comp->next == next);
+		*p_prev = comp;
 	}
 	else
 	{
 		/* failed, so buffer is released */
 		pg_atomic_write_u32(&gc_sstate->phase,
 							GPUCACHE_PHASE__IS_CORRUPTED);
+		*p_prev = next;
 	}
-	*p_prev = next;
+	return comp;
 }
 
 /*
@@ -2583,9 +2777,12 @@ gpuCacheMaintenanceHandler(gpuContext *gcontext)
 			kern_gpucache_data_store *next = curr->next;
 			dlist_iter	iter;
 			CUresult	rc;
+			uint32_t	sindex = gpuCacheHashValue(curr->database_oid,
+												   curr->table_oid,
+												   curr->table_sig) % GPUCACHE_STATE_HASH_NSLOTS;
 
 			pthreadMutexLock(&gpucache_shared_head->hash_mutex);
-			dlist_foreach(iter, &gpucache_shared_head->hash_slots[hindex])
+			dlist_foreach(iter, &gpucache_shared_head->hash_slots[sindex])
 			{
 				GpuCacheSharedState *gc_sstate = dlist_container(GpuCacheSharedState,
 																 chain, iter.cur);
@@ -2596,11 +2793,14 @@ gpuCacheMaintenanceHandler(gpuContext *gcontext)
 					if ((gc_sstate->req_compaction & gcontext->cuda_dmask) != 0)
 					{
 						if (pg_atomic_read_u32(&gc_sstate->phase) == GPUCACHE_PHASE__IS_READY)
-							__gpuCacheMaintenanceCompaction(gcontext, gc_sstate, curr, p_prev);
+							curr = __gpuCacheMaintenanceCompaction(gcontext,
+																   gc_sstate,
+																   curr, p_prev);
 						gc_sstate->req_compaction &= ~gcontext->cuda_dmask;
 					}
 					/* ok, found */
-					__gpuCacheMaintenanceStatsUpdate(gcontext, gc_sstate, curr);
+					if (curr)
+						__gpuCacheMaintenanceStatsUpdate(gcontext, gc_sstate, curr);
 					p_prev = &curr->next;
 					goto found;
 				}
@@ -2692,6 +2892,8 @@ again:
 			return false;
 		}
 	}
+	pg_atomic_add_fetch_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].logs_applied_seq,
+							gc_mstate->nitems);
 	/* ok, reset redo-log-buffer */
 	gc_mstate->nitems = 0;
 	gc_mstate->usage  = 0;
@@ -2702,7 +2904,8 @@ static bool
 __gpuCacheFlushPendingLogsNoLock(gpuContext *gcontext, bool do_maintain)
 {
 	kern_gpucache_master_state *gc_mstate = gcontext->gpucache_master_state;
-	bool	retval = true;
+	uint64_t	maintenance = pg_atomic_read_u64(&gpucache_shared_head->maintenance_seq);
+	bool		retval = true;
 
 	if (gc_mstate)
 	{
@@ -2713,11 +2916,12 @@ __gpuCacheFlushPendingLogsNoLock(gpuContext *gcontext, bool do_maintain)
 			retval = __gpuCacheExecFlushPendingLogs(gcontext);
 
 		gettimeofday(&tv, NULL);
-		curr_ts = ((uint64_t)tv.tv_sec * 1000 + (uint64_t)tv.tv_usec);
+		curr_ts = ((uint64_t)tv.tv_sec * 1000 + (uint64_t)tv.tv_usec / 1000);
 		if (do_maintain || curr_ts > gc_mstate->last_maintain_ts + 5000L)
 		{
 			gpuCacheMaintenanceHandler(gcontext);
 			gc_mstate->last_maintain_ts = curr_ts;
+			pg_atomic_exchange_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].maintenance_done, maintenance);
 		}
 	}
 	return retval;
@@ -2755,6 +2959,9 @@ gpuCacheProcessSetupCacheLog(gpuContext *gcontext, GpuCacheLogSetupCache *log)
 	head_sz = KDS_HEAD_LENGTH(&log->kds_head);
 	if (offsetof(GpuCacheLogSetupCache, kds_head) + head_sz > log->c.length)
 	{
+		__gpuCacheMarkAsCorrupted(log->database_oid,
+								  log->table_oid,
+								  log->table_sig);
 		__GC_LOG("corrupted GCACHE_TX_LOG__SETUP_CACHE log (len=%lu %u)",
 				 offsetof(GpuCacheLogSetupCache, kds_head) + head_sz,
 				 log->c.length);
@@ -2766,6 +2973,9 @@ gpuCacheProcessSetupCacheLog(gpuContext *gcontext, GpuCacheLogSetupCache *log)
 						   CU_MEM_ATTACH_GLOBAL);
 	if (rc != CUDA_SUCCESS)
 	{
+		__gpuCacheMarkAsCorrupted(log->database_oid,
+								  log->table_oid,
+								  log->table_sig);
 		__GC_LOG("out of managed memory");
 		return false;
 	}
@@ -2830,13 +3040,18 @@ restart:
 static bool
 gpuCacheProcessOneRedoLog(gpuContext *gcontext, GpuCacheLogCommon *log)
 {
+	bool	retval;
+
 	if (!gpuCacheAllocMasterState(gcontext))
 		return false;
 	if (log->type == GCACHE_TX_LOG__SETUP_CACHE)
-	{
-		return gpuCacheProcessSetupCacheLog(gcontext, (GpuCacheLogSetupCache *)log);
-	}
-	return gpuCacheProcessRedoLog(gcontext, log);
+		retval = gpuCacheProcessSetupCacheLog(gcontext, (GpuCacheLogSetupCache *)log);
+	else
+		retval = gpuCacheProcessRedoLog(gcontext, log);
+	/* update logs_fetched_seq */
+	if (retval)
+		pg_atomic_monotonic_advance_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].logs_fetched_seq, log->log_sync_seq);
+	return retval;
 }
 
 /*
@@ -2884,7 +3099,7 @@ gpuCacheWorkerMain(void *__gcontext)
 		ssize_t		nbytes;
 
 		/* maintenance works */
-		maintenance_curr = pg_atomic_read_u32(&gpucache_shared_head->maintenance);
+		maintenance_curr = pg_atomic_read_u64(&gpucache_shared_head->maintenance_seq);
 		if (maintenance_curr != maintenance_last)
 		{
 			gpuCacheFlushPendingLogs(gcontext, true);
@@ -2905,18 +3120,23 @@ gpuCacheWorkerMain(void *__gcontext)
 			/* check gpuServiceGoingTerminate() */
 			continue;
 		}
-
-		if (wip_usage > 0)
+		while (read_off < nbytes)
 		{
-			size_t	sz;
+			size_t		sz;
 
-			if (wip_usage + nbytes < sizeof(GpuCacheLogCommon))
+			if (wip_usage < sizeof(GpuCacheLogCommon))
 			{
-				memcpy(wip_buffer + wip_usage, pipe_buffer, nbytes);
-				wip_usage += nbytes;
+				sz = (nbytes - read_off);
+				if (wip_usage + sz > sizeof(GpuCacheLogCommon))
+					sz = sizeof(GpuCacheLogCommon) - wip_usage;
+				memcpy(wip_buffer + wip_usage, pipe_buffer + read_off, sz);
+				read_off += sz;
+				wip_usage += sz;
 				continue;
 			}
 			log = (GpuCacheLogCommon *)wip_buffer;
+			assert(wip_usage <= log->length);
+			/* expand the buffer on the demand */
 			if (wip_length < log->length)
 			{
 				size_t	new_length = (log->length + wip_length);
@@ -2931,45 +3151,19 @@ gpuCacheWorkerMain(void *__gcontext)
 				wip_length = new_length;
 				log = (GpuCacheLogCommon *)wip_buffer;
 			}
-			sz = Min(log->length - wip_usage, nbytes);
-			memcpy(wip_buffer + wip_usage, pipe_buffer, sz);
+			sz = (nbytes - read_off);
+			if (wip_usage + sz > log->length)
+				sz = log->length - wip_usage;
+			memcpy(wip_buffer + wip_usage, pipe_buffer + read_off, sz);
 			wip_usage += sz;
-			if (wip_usage < log->length)
-				continue;
-			gpuCacheProcessOneRedoLog(gcontext, log);
-			read_off = sz;
-		}
-		while (read_off < nbytes)
-		{
-			size_t	remained = nbytes - read_off;
-
-			if (remained < sizeof(GpuCacheLogCommon))
+			read_off += sz;
+			if (wip_usage == log->length)
 			{
-				memcpy(wip_buffer, pipe_buffer + read_off, remained);
-				wip_usage = remained;
-				break;
+				gpuCacheProcessOneRedoLog(gcontext, log);
+				wip_usage = 0;	/* reset */
 			}
-			log = (GpuCacheLogCommon *)(pipe_buffer + read_off);
-			if (remained < log->length)
-			{
-				if (wip_length < log->length)
-				{
-					size_t	new_length = (log->length + wip_length);
-					char   *new_buffer = realloc(wip_buffer, new_length);
-					if (!new_buffer)
-					{
-						__GC_LOG("out of memory");
-						goto bailout;
-					}
-					wip_buffer = new_buffer;
-					wip_length = new_length;
-				}
-				memcpy(wip_buffer, log, remained);
-				wip_usage = remained;
-				break;
-			}
-			gpuCacheProcessOneRedoLog(gcontext, log);
-			read_off += log->length;
+			if (gpuServiceGoingTerminate())
+				goto bailout;
 		}
 	}
 bailout:
@@ -2990,10 +3184,14 @@ CUdeviceptr
 gpuCacheGetKdsBuffer(gpuContext *gcontext,
 					 uint32_t database_oid,
 					 uint32_t table_oid,
-					 uint32_t table_sig)
+					 uint32_t table_sig,
+					 uint64_t logs_sync_seq)
 {
 	kern_gpucache_master_state *gc_mstate;
 	CUdeviceptr	m_kds = 0UL;
+	bool		logs_flushed = false;
+	uint64_t	timeout = 0;
+
 again:
 	pthreadRWLockReadLock(&gcontext->gpucache_rwlock);
 	gc_mstate = gcontext->gpucache_master_state;
@@ -3002,11 +3200,51 @@ again:
 		kern_gpucache_data_store *kds_gc;
 		uint32_t	hindex;
 
-		/* flush pending logs if any */
-		if (gc_mstate->nitems > 0)
+		/*
+		 * Wait until logs are fetched from pipe
+		 *
+		 * gpuCacheWorkerMain increments logs_fetched_seq each time it reads a
+		 * log record from the IPC pipe. Each GpuTask that uses GPU-Cache
+		 * captures logs_written_seq when its request is issued. To bring the
+		 * cache up to the state expected by the caller, wait until
+		 * logs_fetched_seq >= the captured logs_written_seq before applying
+		 * the pending GPU-Cache logs.
+		 *
+		 * As discussed in issue #1077, if GpuCacheLogDelete records are still
+		 * queued in the pipe when gpuCacheFlushPendingLogs() runs, the affected
+		 * rows will remain unmarked. The GpuTask may then return rows that
+		 * should be invisible to it.
+		 */
+		if (logs_sync_seq > pg_atomic_read_u64(&gpucache_shared_head->gpus[gcontext->cuda_dindex].logs_fetched_seq))
+		{
+			struct timeval tv;
+
+			pthreadRWLockUnlock(&gcontext->gpucache_rwlock);
+			gettimeofday(&tv, NULL);
+			if (timeout == 0)
+				timeout = tv.tv_sec * 1000L + tv.tv_usec / 1000 + 10000L;	/* 10sec timeout */
+			else if (tv.tv_sec * 1000L + tv.tv_usec / 1000 > timeout)
+				return 0UL;		/* !timeout! */
+			pg_usleep(10L);
+			goto again;
+		}
+		/*
+		 * Flush pending logs if any
+		 *
+		 * Once logs_fetched_seq reaches or exceeds the logs_written_seq
+		 * captured by this GpuTask, gpuCacheFlushPendingLogs() brings the
+		 * GPU-Cache in GPU memory up to at least the state the task requires.
+		 *
+		 * There is therefore no need for the same thread to keep flushing
+		 * logs while gc_mstate->nitems > 0. Any remaining update logs can
+		 * be applied later by the maintenance worker or when another
+		 * GpuTask runs.
+		 */
+		if (!logs_flushed && gc_mstate->nitems > 0)
 		{
 			pthreadRWLockUnlock(&gcontext->gpucache_rwlock);
 			gpuCacheFlushPendingLogs(gcontext, false);
+			logs_flushed = true;
 			goto again;
 		}
 		hindex = gpuCacheHashValue(database_oid,

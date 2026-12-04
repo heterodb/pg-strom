@@ -236,7 +236,6 @@ EXTERN_FUNCTION(int)
 execGpuScanLoadSource(kern_context *kcxt,
 					  kern_warp_context *wp,
 					  const kern_data_store *kds_src,
-					  const kern_data_extra *kds_extra,
 					  const kern_expression *kexp_load_vars,
 					  const kern_expression *kexp_scan_quals,
 					  const kern_expression *kexp_move_vars,
@@ -270,6 +269,7 @@ mergeGpuPreAggGroupByBuffer(kern_context *kcxt,
 typedef struct {
     uint32_t	type;
     uint32_t	length;
+	uint64_t	log_sync_seq;
 } GpuCacheLogCommon;
 
 typedef struct {

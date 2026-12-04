@@ -189,7 +189,8 @@ typedef unsigned int		Oid;
 #define LONGALIGN(LEN)		TYPEALIGN(8,LEN)
 #define INTALIGN(LEN)		TYPEALIGN(4,LEN)
 #endif	/* POSTGRES_H */
-#define __MAXALIGNED__		__attribute__((aligned(MAXIMUM_ALIGNOF)));
+#define __MAXALIGNED__		__attribute__((aligned(MAXIMUM_ALIGNOF)))
+#define __PACKED__			__attribute__((__packed__))
 #define MAXIMUM_ALIGNOF_SHIFT 3
 /* Arrow buffer alignent */
 #define ALIGNOF_ARROW		64
@@ -255,39 +256,67 @@ template <typename T>
 INLINE_FUNCTION(T)
 __Fetch(const T *ptr)
 {
-	T	temp;
-#if 0
-	/*
-	 * MEMO: probably, nvcc expects the 'ptr' is aligned by the caller
-	 * of function, therefore, compiler optimization might consider
-	 * the following if-block is always true, and condition checks can
-	 * be removed. However, __Fetch() is used to the address where we
-	 * cannot guarantee the alignment (e.g, payload of short-varlena).
-	 * So, we always have to use memcpy() for the safe memory access.
-	 */
+	const char *addr = reinterpret_cast<const char *>(ptr);
+	union {
+		T		tval;
+		char	data[sizeof(T)];
+	} u;
+
 	if ((sizeof(T) & (sizeof(T)-1)) == 0 &&
-		(((uintptr_t)ptr) & (sizeof(T)-1)) == 0)
+		((uintptr_t)addr & (sizeof(T)-1)) == 0)
 	{
+		/* fast path */
 		return *ptr;
 	}
-#endif
-	memcpy(&temp, ptr, sizeof(T));
-	return temp;
+	/* special optimization if T==64bit */
+	if (sizeof(T) == sizeof(uint64_t))
+	{
+		union {
+			T		tval;
+			struct { uint32_t a, b; } __PACKED__ ival;
+			struct { uint16_t a, b, c, d; } __PACKED__ sval;
+		} u64;
+
+		if (((uintptr_t)addr & (sizeof(uint32_t)-1)) == 0)
+		{
+			u64.ival.a = ((uint32_t *)addr)[0];
+			u64.ival.b = ((uint32_t *)addr)[1];
+			return u64.tval;
+		}
+		else if (((uintptr_t)addr & (sizeof(uint16_t)-1)) == 0)
+		{
+			u64.sval.a = ((uint16_t *)addr)[0];
+			u64.sval.b = ((uint16_t *)addr)[1];
+			u64.sval.c = ((uint16_t *)addr)[2];
+			u64.sval.d = ((uint16_t *)addr)[3];
+			return u64.tval;
+		}
+	}
+	/* special optimization if T==32bit */
+	else if (sizeof(T) == sizeof(uint32_t))
+	{
+		union {
+			T		tval;
+			struct { uint16_t a, b; } __PACKED__ sval;
+		} u32;
+
+		if (((uintptr_t)addr & (sizeof(uint16_t)-1)) == 0)
+		{
+			u32.sval.a = ((uint16_t *)addr)[0];
+			u32.sval.b = ((uint16_t *)addr)[1];
+			return u32.tval;
+		}
+	}
+	for (int k=0; k < sizeof(T); k++)
+		u.data[k] = addr[k];
+	return u.tval;
 }
 
 template <typename T>
 INLINE_FUNCTION(void)
 __FetchStore(T &dest, const T *ptr)
 {
-	if ((sizeof(T) & (sizeof(T)-1)) == 0 &&
-		(((uintptr_t)ptr) & (sizeof(T)-1)) == 0)
-	{
-		dest = *ptr;
-	}
-	else
-	{
-		memcpy(&dest, ptr, sizeof(T));
-	}
+	dest = __Fetch(ptr);
 }
 
 template <typename T>
@@ -699,6 +728,12 @@ struct kern_colmeta {
 	 */
 	uint16_t		idx_subattrs;
 	uint16_t		num_subattrs;
+	/*
+	 * missing value is an alternative value when tuple has less columns
+	 * then the catalog definition.
+	 * (usually, tuples written before ALTER TABLE ... ADD COLUMN)
+	 */
+	uint32_t		missing_value;
 
 	/* column name */
 	char			attname[NAMEDATALEN];
@@ -732,7 +767,6 @@ typedef struct kern_colmeta		kern_colmeta;
 #define KDS_FORMAT_ROW			'r'		/* normal heap-tuples */
 #define KDS_FORMAT_HASH			'h'		/* inner hash table for HashJoin */
 #define KDS_FORMAT_BLOCK		'b'		/* raw blocks for direct loading */
-#define KDS_FORMAT_COLUMN		'c'		/* columnar based storage format */
 #define KDS_FORMAT_ARROW		'a'		/* apache arrow format */
 #define KDS_FORMAT_PARQUET		'p'		/* apache parquet format */
 #define KDS_FORMAT_FALLBACK		'f'		/* CPU-fallback buffer */
@@ -748,15 +782,12 @@ struct kern_data_store {
 	Oid				tdtypeid;	/* copy of TupleDesc.tdtypeid */
 	int32_t			tdtypmod;	/* copy of TupleDesc.tdtypmod */
 	Oid				table_oid;	/* OID of the table (only if GpuScan) */
+	uint32_t		head_sz;	/* length of KDS header portion */
 	/* only KDS_FORMAT_HASH */
 	uint32_t		hash_nslots;	/* width of the hash-slot */
 	/* only KDS_FORMAT_BLOCK */
 	uint32_t		block_offset;	/* offset of blocks array */
 	uint32_t		block_nloaded;	/* number of blocks already loaded by CPU */
-	/* only KDS_FORMAT_COLUMN */
-	uint32_t		column_nrooms;	/* = max_num_rows parameter */
-	/* only KDS_FORMAT_ARROW/PARQUET */
-	uint32_t		arrow_virtual_usage; /* usage of virtual column buffer */
 	/* only KDS_FORMAT_PARQUET */
 	uint32_t		parquet_row_group;	/* row-group id to be loaded */
 	bool			parquet_parallel_load; /* if parquet-reader use thread-pool */
@@ -837,18 +868,6 @@ typedef struct kern_data_store		kern_data_store;
  * |                       |  v
  * +-----------------------+ ---
  */
-
-/*
- * kern_data_extra - extra buffer of KDS_FORMAT_COLUMN
- */
-struct kern_data_extra
-{
-	uint64_t	length;
-	uint64_t	usage;
-	uint64_t	deadspace;
-	char		data[1];
-};
-typedef struct kern_data_extra		kern_data_extra;
 
 /* ----------------------------------------------------------------
  *
@@ -1308,8 +1327,10 @@ typedef struct kern_fallbackitem	kern_fallbackitem;
 INLINE_FUNCTION(size_t)
 KDS_HEAD_LENGTH(const kern_data_store *kds)
 {
-	return MAXALIGN(offsetof(kern_data_store, colmeta) +
-					sizeof(kern_colmeta) * kds->nr_colmeta);
+	assert(kds->head_sz == MAXALIGN(kds->head_sz) &&
+		   kds->head_sz >= MAXALIGN(offsetof(kern_data_store, colmeta) +
+									sizeof(kern_colmeta) * kds->nr_colmeta));
+	return kds->head_sz;
 }
 
 /* Base address of the kern_data_store */
@@ -2851,6 +2872,7 @@ typedef struct {
 	uint32_t	table_oid;
 	uint32_t	table_sig;
 	uint32_t	cuda_dindex;
+	uint64_t	logs_sync_seq;
 	char		data[1]				__MAXALIGNED__;
 } kern_exec_task_gpucache;
 
@@ -3397,13 +3419,6 @@ ExecLoadVarsOuterArrow(kern_context *kcxt,
 					   const kern_expression *kexp_scan_quals,
 					   const kern_data_store *kds_src,
 					   uint32_t kds_index);
-EXTERN_FUNCTION(bool)
-ExecLoadVarsOuterColumn(kern_context *kcxt,
-						const kern_expression *kexp_load_vars,
-						const kern_expression *kexp_scan_quals,
-						const kern_data_store *kds,
-						const kern_data_extra *extra,
-						uint32_t kds_index);
 PUBLIC_FUNCTION(bool)
 ExecLoadKeysFromGroupByFinal(kern_context *kcxt,
 							 const kern_data_store *kds_final,
@@ -3435,14 +3450,6 @@ ExecGiSTIndexPostQuals(kern_context *kcxt,
 					   const kern_expression *kexp_gist,
 					   const kern_expression *kexp_load,
 					   const kern_expression *kexp_join);
-EXTERN_FUNCTION(int)
-ExecKernProjection(kern_context *kcxt,
-				   kern_expression *kexp,
-				   uint32_t *combuf,
-				   kern_data_store *kds_outer,
-				   kern_data_extra *kds_extra,
-				   int num_inners,
-				   kern_data_store **kds_inners);
 EXTERN_FUNCTION(bool)
 HandleErrorIfCpuFallback(kern_context *kcxt,
 						 int depth,

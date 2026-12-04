@@ -1049,11 +1049,13 @@ __selectIntoWriteOutOneBlock(gpuClient *gclient,
 {
 	kern_data_store *kds_heap;
 	PageHeaderData *dpage;
+	uint32_t		blkno;
 
 	pthreadMutexLock(&si_state->kds_heap_lock);
 	kds_heap = si_state->kds_heap;
 	assert(kds_heap->nitems < RELSEG_SIZE);
-	dpage = KDS_BLOCK_PGPAGE(kds_heap, kds_heap->nitems++);
+	blkno = kds_heap->nitems++;
+	dpage = KDS_BLOCK_PGPAGE(kds_heap, blkno);
 	/* replace and write out the buffer, if last one */
 	if (kds_heap->nitems < RELSEG_SIZE)
 		__atomic_add_int64((int64_t *)&kds_heap->usage, 2);
@@ -1072,6 +1074,9 @@ __selectIntoWriteOutOneBlock(gpuClient *gclient,
 		__atomic_add_int64((int64_t *)&kds_heap->usage, 3);
 	}
 	pthreadMutexUnlock(&si_state->kds_heap_lock);
+	/* set checksum of the heap pages, if enabled */
+	if (DataChecksumsEnabled())
+		hpage->pd_checksum = pg_checksum_page((char *)hpage, blkno);
 	memcpy(dpage, hpage, BLCKSZ);
 	if (__atomic_add_int64((int64_t *)&kds_heap->usage, -2) == 3)
 	{
@@ -1272,7 +1277,8 @@ __selectIntoDirectWriteVM(gpuClient *gclient,
 	uint64_t	nblocks = si_state->nblocks_written;
 	char	   *vm_fname = (char *)alloca(strlen(si_state->base_name) + 20);
 	int			vm_fdesc;
-	uint8_t		vm_buf[BLCKSZ];
+	BlockNumber	vm_blkno = 0;
+	uint8_t		vm_buf[BLCKSZ]	__MAXALIGNED__;
 
 	sprintf(vm_fname, "%s_vm", si_state->base_name);
 	vm_fdesc = open(vm_fname, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -1311,6 +1317,9 @@ __selectIntoDirectWriteVM(gpuClient *gclient,
 		}
 		if (offset < BLCKSZ)
 			memset(vm_buf + offset, 0, BLCKSZ - offset);
+		if (DataChecksumsEnabled())
+			hpage->pd_checksum = pg_checksum_page((char *)hpage, vm_blkno);
+		vm_blkno++;
 		offset = 0;
 		while (offset < BLCKSZ)
 		{
