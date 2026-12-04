@@ -349,6 +349,18 @@ If the argument is omitted, it returns the status of all the GPU Caches and thei
         - `physical_mem_sz` ... GPUキャッシュが実際に消費している物理的な領域の大きさ（バイト）
 
 引数を省略した場合は、各テーブルのGPUキャッシュの状態が`caches`配列に格納され、併せてGPUキャッシュの数（`num_caches`）と、全GPUキャッシュの仮想的な領域の合計（`total_virtual_sz`）、物理的な領域の合計（`total_physical_sz`）が返されます。
+さらに、更新ログの処理状況を示す以下の配列が含まれます。各配列の要素はGPUのデバイス番号の順に並んでおり、値はサーバ起動時からの累積の件数です。
+
+- `num_logs_written`
+    - PostgreSQLバックエンドがGPUキャッシュのワーカに送出した更新ログの件数です。
+- `num_logs_fetched`
+    - GPUキャッシュのワーカが受け取り、更新ログバッファに格納した更新ログの件数です。
+- `num_logs_applied`
+    - 更新ログバッファからGPUキャッシュに適用された更新ログの件数です。
+
+GPUキャッシュを参照するクエリは、実行を開始した時点の`num_logs_written`の値までの更新ログをワーカが受け取るのを待ってから、更新ログバッファに滞留している更新ログを適用し、GPUキャッシュを参照します。
+そのため、`num_logs_fetched`や`num_logs_applied`が`num_logs_written`より小さい状態であっても、クエリの結果に影響はありません。
+`num_logs_applied`は、更新ログバッファに滞留している更新ログの分だけ`num_logs_fetched`より小さくなります。
 
 なお、`gpus`に表示される統計情報は、GPUキャッシュのワーカが定期的に更新するものであり、必ずしも最新の値を反映しているとは限りません。
 }
@@ -384,9 +396,38 @@ The meaning of each field is as follows:
         - `physical_mem_sz` ... size of the physical area actually consumed by the GPU Cache in bytes
 
 If the argument is omitted, the status of GPU Cache of each table is stored in the `caches` array, with the number of GPU Caches (`num_caches`), the total size of the virtual area (`total_virtual_sz`) and the total size of the physical area (`total_physical_sz`) of all the GPU Caches.
+In addition, it contains the following arrays that show the progress of the update logs. Each array has one element per GPU in the order of the device number, and each value is the cumulative number since the server started.
+
+- `num_logs_written`
+    - The number of update logs sent by the PostgreSQL backends to the worker of GPU Cache.
+- `num_logs_fetched`
+    - The number of update logs received by the worker of GPU Cache and stored in the update log buffer.
+- `num_logs_applied`
+    - The number of update logs applied from the update log buffer to the GPU Cache.
+
+A query that references GPU Cache first waits until the worker receives the update logs up to the value of `num_logs_written` at the time the query started, then applies the update logs pending in the update log buffer, and references the GPU Cache.
+So, even if `num_logs_fetched` or `num_logs_applied` is smaller than `num_logs_written`, it does not affect the query results.
+`num_logs_applied` is smaller than `num_logs_fetched` by the number of update logs pending in the update log buffer.
 
 Note that the statistics shown in `gpus` are updated periodically by the worker of GPU Cache, so they do not always reflect the latest values.
 }
+
+```
+=# select pgstrom.gpucache_info();
+{ "caches" : [{ "database_oid" : 16384, "table_oid" : 315358, "table_sig" : 3063501467,
+                "table_name" : "dpoints", "gpu_mask" : "00000003", "cache_sz" : 536870912,
+                "phase" : "ready",
+                "gpus" : [ { "gpu-id" : 0, "nitems" : 565, "usage" : 40680,
+                             "dead_nitems" : 0, "dead_space" : 0,
+                             "virtual_mem_sz" : 536870912, "physical_mem_sz" : 53732928},
+                           { "gpu-id" : 1, "nitems" : 535, "usage" : 38520,
+                             "dead_nitems" : 0, "dead_space" : 0,
+                             "virtual_mem_sz" : 536870912, "physical_mem_sz" : 53730528}]}],
+  "num_caches" : 1, "total_virtual_sz" : 1073741824, "total_physical_sz" : 107463456,
+  "num_logs_written" : [47153422, 2617198],
+  "num_logs_fetched" : [47153422, 2617198],
+  "num_logs_applied" : [47152850, 2617178] }
+```
 
 @ja:###コンパクション
 @en:###Compaction

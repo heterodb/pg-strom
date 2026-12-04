@@ -239,8 +239,8 @@ ERROR:  target lists can have at most 1664 entries
 : @en{It returns the current status of GPU Cache of the given table in JSON format. It returns NULL if the table has no GPU Cache configured. See [GPU Cache](gpucache.md) chapter for the meaning of each field.}
 
 `json pgstrom.gpucache_info()`
-: @ja{全てのGPUキャッシュの現在の状態と、その合計値をJSON形式で返します。}
-: @en{It returns the current status of all the GPU Caches and their total in JSON format.}
+: @ja{全てのGPUキャッシュの現在の状態と、その合計値、GPUごとの更新ログの処理件数（`num_logs_written`、`num_logs_fetched`、`num_logs_applied`）をJSON形式で返します。各フィールドの意味は[GPUキャッシュ](gpucache.md)の章を参照してください。}
+: @en{It returns the current status of all the GPU Caches, their total, and the number of update logs processed on each GPU (`num_logs_written`, `num_logs_fetched` and `num_logs_applied`) in JSON format. See [GPU Cache](gpucache.md) chapter for the meaning of each field.}
 
 `void pgstrom.gpucache_apply_redo()`
 : @ja{全てのGPUキャッシュに対して、未適用の更新ログを適用するよう要求します。}
