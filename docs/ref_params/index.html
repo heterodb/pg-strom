@@ -261,12 +261,10 @@
 <dl>
 <dt><code>pg_strom.enable_gpucache</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
 <dd>Controls whether search/analytic query tries to use GPU Cache.</dd>
-<dd>Note that GPU Cache trigger functions continue to update the REDO Log buffer, even if this parameter is turned off.</dd>
-<dt><code>pg_strom.gpucache_auto_preload</code> [type: <code>text</code> / default: <code>null</code>]</dt>
-<dd>It specifies the table names to be loaded onto GPU Cache just after PostgreSQL startup.</dd>
-<dd>Its format is <code>DATABASE_NAME.SCHEMA_NAME.TABLE_NAME</code>, and separated by comma if multiple tables are preloaded.</dd>
-<dd>Initial-loading of GPU Cache usually takes a lot of time. So, preloading enables to avoid delay of response time of search/analytic queries on the first time.</dd>
-<dd>If this parameter is '*', PG-Strom tries to load all the configured tables onto GPU Cache sequentially.</dd>
+<dd>Note that GPU Cache trigger functions continue to send the update logs, even if this parameter is turned off.</dd>
+<dt><code>pg_strom.gpucache_max_relation_entries</code> [type: <code>int</code> / default: <code>1024</code>]</dt>
+<dd>The maximum number of tables that GPU Cache can be configured. Usually, no need to change from the default.</dd>
+<dd>This parameter can be set only at the PostgreSQL startup.</dd>
 </dl>
 <h2 id="gpu-device-configuration">GPU Device Configuration</h2>
 <dl>

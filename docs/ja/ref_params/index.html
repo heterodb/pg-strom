@@ -260,12 +260,10 @@
 <dl>
 <dt><code>pg_strom.enable_gpucache</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
 <dd>検索/分析系のクエリでGPUキャッシュを使用するかどうかを制御します。</dd>
-<dd>なお、この設定値を<code>off</code>にしてもトリガ関数は引き続きREDOログバッファを更新し続けます。</dd>
-<dt><code>pg_strom.gpucache_auto_preload</code> [型: <code>text</code> / 初期値: <code>null</code>]</dt>
-<dd>PostgreSQLの起動直後にGPUキャッシュをロードすべきテーブル名を指定します。</dd>
-<dd>書式は <code>DATABASE_NAME.SCHEMA_NAME.TABLE_NAME</code> で、複数個のテーブルを指定する場合はこれをカンマ区切りで並べます。</dd>
-<dd>GPUキャッシュの初回ロードは相応に時間のかかる処理ですが、事前に初回ロードを済ませておく事で、検索/分析クエリの初回実行時に応答速度が遅延するのを避けることができます。</dd>
-<dd>なお、本パラメータを '*' に設定すると、GPUキャッシュを持つ全てのテーブルの内容を順にGPUへロードしようと試みます。</dd>
+<dd>なお、この設定値を<code>off</code>にしてもトリガ関数は引き続き更新ログを送出し続けます。</dd>
+<dt><code>pg_strom.gpucache_max_relation_entries</code> [型: <code>int</code> / 初期値: <code>1024</code>]</dt>
+<dd>GPUキャッシュを設定できるテーブル数の上限です。通常、既定値から変更する必要はありません。</dd>
+<dd>本パラメータはPostgreSQLの起動時にのみ設定できます。</dd>
 </dl>
 <h2 id="gpu_1">GPUデバイスに関連する設定</h2>
 <dl>

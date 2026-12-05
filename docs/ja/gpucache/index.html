@@ -92,9 +92,13 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#gpu_4">GPUキャッシュの状態を確認する</a>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#_5">コンパクション</a>
+    </li>
     <li class="toctree-l3"><a class="reference internal" href="#gpu_5">GPUキャッシュの破損と復元</a>
     </li>
         </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#_6">従来のバージョンからの変更点</a>
     </li>
     </ul>
                   </li>
@@ -176,10 +180,10 @@ PG-StromがSQLクエリをGPUで処理する場合も例外ではなく、内部
 <p>GPUキャッシュでは、並列度の高い更新系ワークロードに対応することと、検索/分析クエリが常に最新のデータを参照するという2つの要件をクリアする必要があります。</p>
 <p>多くのシステムではCPUとGPUはPCI-Eバスを介して接続され、その通信には相応のレイテンシが発生します。
 そのため、GPUキャッシュの対象テーブルが1行更新されるたびにGPUキャッシュを同期していては、トランザクション性能に大きな影響を与えてしまいます。</p>
-<p>GPUキャッシュを作成すると、GPUデバイスメモリ上にキャッシュ用のメモリ領域を確保するだけでなく、ホスト側共有メモリ上にREDOログバッファを作成します。
+<p>GPUキャッシュを作成すると、GPUデバイスメモリ上にキャッシュ用のメモリ領域を確保するだけでなく、ホスト側のメモリ上にREDOログバッファを作成します。
 テーブルの更新を伴うSQLコマンド（INSERT、UPDATE、DELETE）を実行すると、AFTER ROWトリガによって更新内容がREDOログバッファにコピーされますが、この処理はGPUへの呼び出しを伴わない、CPUとRAMだけで完結する処理ですので、トランザクション性能への影響はほとんどありません。</p>
 <p><img alt="GPU Cache Architecture" src="../img/gpucache_arch.png" /></p>
-<p>REDOログバッファに未適用のREDOログが一定量たまるか、最後の書き込みから一定時間が経過すると、バックグラウンドワーカープロセス（GPU memory keeper）によって未適用のREDOログはGPUへロードされ、更新差分をGPUキャッシュに適用します。
+<p>REDOログバッファに未適用のREDOログが一定量たまるか、最後の書き込みから一定時間が経過すると、GPU Service内のGPUキャッシュ用ワーカによって未適用のREDOログはGPUへロードされ、更新差分をGPUキャッシュに適用します。
 この時、REDOログはまとめてGPUに転送され、さらにGPUの数千プロセッサコアが並列にREDOログを適用するため、通常は処理遅延が問題となる事はありません。</p>
 <p>検索/分析クエリでGPUキャッシュの対象テーブルを参照する際には、テーブルからデータを読み出してGPUにロードするのではなく、既にGPUデバイスメモリ上に割当て済みのGPUキャッシュをマッピングして利用します。これに先立って、クエリの実行開始時点で未適用のREDOログが存在する場合、これらは全て、検索/分析クエリの実行前にGPUキャッシュへ適用されます。
 そのため、検索/分析クエリが対象のGPUキャッシュをスキャンした結果は、直接テーブルを参照した場合と同じ結果を返す事となり、問い合わせの一貫性は常に保持されています。</p>
@@ -188,31 +192,26 @@ PG-StromがSQLクエリをGPUで処理する場合も例外ではなく、内部
 <code>pgstrom.gpucache_sync_trigger()</code>関数を実行するAFTER INSERT OR UPDATE OR DELETEの行トリガを設定します。</p>
 <p>レプリケーションのスレーブ側でGPUキャッシュを使用する場合、このトリガの発行モードが<code>ALWAYS</code>である事が必要です。</p>
 <p>以下の例は、テーブル <code>dpoints</code> に対してGPUキャッシュを設定する例です。</p>
-<pre><code>=# create trigger row_sync after insert or update or delete on dpoints_even for row
+<pre><code>=# create trigger row_sync after insert or update or delete on dpoints for row
                   execute function pgstrom.gpucache_sync_trigger();
-=# alter table dpoints_even enable always trigger row_sync;
+=# alter table dpoints enable always trigger row_sync;
 </code></pre>
 <h3 id="gpu_1">GPUキャッシュのカスタマイズ</h3>
 <p>GPUキャッシュの行トリガに引数として KEY=VALUE 形式のオプション文字列を与える事で、GPUキャッシュをカスタマイズする事ができます。
 構文トリガの方ではありませんのでご注意ください。</p>
-<p>例えば、以下のGPUキャッシュは行数の最大値が250万行、REDOログバッファのサイズを100MBとして作成しています。</p>
-<pre><code>=# create trigger row_sync after insert or update or delete on dpoints_even for row
-   execute function pgstrom.gpucache_sync_trigger('max_num_rows=2500000,redo_buffer_size=100m');
+<p>複数のオプションを指定する場合は、カンマで区切って並べます。</p>
+<p>例えば、以下のGPUキャッシュは、GPU0とGPU1（<code>gpumask=3</code>）にそれぞれ4GBの領域を確保して作成しています。</p>
+<pre><code>=# create trigger row_sync after insert or update or delete on dpoints for row
+   execute function pgstrom.gpucache_sync_trigger('gpumask=3,cache_size=4g');
 </code></pre>
 <p>行トリガの引数に与える事のできるオプションは以下の通りです。</p>
 <dl>
-<dt><code>gpu_device_id=GPU_ID</code> (default: 0)</dt>
-<dd>GPUキャッシュを確保する対象のGPUデバイスIDを指定します。</dd>
-<dt><code>max_num_rows=NROWS</code>  (default: 10485760)</dt>
-<dd>GPUキャッシュ上に確保できる行数を指定します。</dd>
-<dd>PostgreSQLテーブルと同様に、GPUキャッシュでも可視性制御のためにコミット前の更新行を保持する必要があるため、ある程度の余裕を持って<code>max_num_rows</code>を指定する必要があります。なお、更新/削除された古いバージョンの行は、トランザクションのコミット後に解放されます。</dd>
-<dt><code>redo_buffer_size=SIZE</code>　（default: 160m）</dt>
-<dd>REDOログバッファのサイズを指定します。単位として、k、m、gを指定できる。</dd>
-<dt><code>gpu_sync_interval=SECONDS</code>　（default: 5）</dt>
-<dd>REDOログバッファへの最後の書き込みから SECONDS 秒経過すると、たとえ更新行数が少なくとも、REDOログをGPU側へ反映します。</dd>
-<dt><code>gpu_sync_threshold=SIZE</code>　（default: <code>redo_buffer_size</code>の25%）</dt>
-<dd>REDOログバッファの書き込みのうち、未反映分の大きさが SIZE バイトに達すると、GPU側にREDOログを反映します。</dd>
-<dd>単位としてk、m、gを指定できる。</dd>
+<dt><code>gpumask=MASK</code> (default: 全てのGPU)</dt>
+<dd>GPUキャッシュを確保する対象のGPUを、10進数のビットマスクで指定します。例えば、GPU0だけであれば<code>1</code>、GPU1だけであれば<code>2</code>、GPU0とGPU1であれば<code>3</code>を指定します。</dd>
+<dd>複数のGPUを指定した場合、テーブルの各行はこれらのGPUに分散して保持されます。</dd>
+<dt><code>cache_size=SIZE</code> (default: 512m)</dt>
+<dd>GPUごとに確保するGPUキャッシュの大きさを指定します。単位として、k、m、gを指定できます。最小値は64MBです。</dd>
+<dd>PostgreSQLテーブルと同様に、GPUキャッシュでも可視性制御のためにコミット前の更新行や、更新/削除された古いバージョンの行を保持する必要があるため、ある程度の余裕を持って<code>cache_size</code>を指定する必要があります。</dd>
 </dl>
 <h3 id="gpu_2">GPUキャッシュのオプション</h3>
 <p>GPUキャッシュに関連して、以下のPostgreSQL設定パラメータが定義されています。</p>
@@ -221,146 +220,154 @@ PG-StromがSQLクエリをGPUで処理する場合も例外ではなく、内部
 <dd>GPUキャッシュが利用可能である場合、検索/分析系のクエリでGPUキャッシュを使用するかどうかを制御します。</dd>
 <dd>この値が off になっていると、GPUキャッシュが存在していてもこれを無視し、テーブルから都度データを読み出そうとします。</dd>
 <dd>なお、本設定はトリガによるREDOログバッファへの追記には影響しません。</dd>
-<dt><code>pg_strom.gpucache_auto_preload</code>　（default: NULL）</dt>
-<dd>PostgreSQLの起動時/再起動時に、本設定パラメータで指定されたテーブルのGPUキャッシュを予め構築しておきます。</dd>
-<dd>書式は <code>DATABASE_NAME.SCHEMA_NAME.TABLE_NAME</code> で、複数個のテーブルを指定する場合はこれをカンマ区切りで並べます。</dd>
-<dd>まだGPUデバイス上にGPUキャッシュが構築されていない場合、対象テーブルをフルスキャンしてGPU側へ転送するのは、最初にGPUキャッシュにアクセスしようと試みたPostgreSQLバックエンドプロセスの役割です。これは通常、相応の時間を要する処理ですが、このオプションにロードすべきテーブルを記載しておくことで、検索/分析クエリの初回実行時に長々と待たされる事を抑止できます。</dd>
-<dd>なお、この設定パラメータに '*' と指定した場合、GPUキャッシュを持つ全てのテーブルの内容を順にGPUへロードしようと試みます。この時、バックグラウンドワーカは全てのデータベースに順にアクセスしていく事となりますが、postmasterに再起動を促すため終了コード 1 を返します。</dd>
-<dd>以下のように、サーバの起動ログに「GPUCache Startup Preloader」が終了コード 1 で終了したと出力されますが、これは異常ではありません</dd>
 </dl>
-<pre><code> LOG:  database system is ready to accept connections
- LOG:  background worker &quot;GPUCache Startup Preloader&quot; (PID 856418) exited with exit code 1
- LOG:  background worker &quot;GPUCache Startup Preloader&quot; (PID 856427) exited with exit code 1
- LOG:  create GpuCacheSharedState dpoints:164c95f71
- LOG:  gpucache: AllocMemory dpoints:164c95f71 (main_sz=772505600, extra_sz=0)
- LOG:  gpucache: auto preload 'public.dpoints' (DB: postgres)
- LOG:  create GpuCacheSharedState mytest:1773a589b
- LOG:  gpucache: auto preload 'public.mytest' (DB: postgres)
- LOG:  gpucache: AllocMemory mytest:1773a589b (main_sz=675028992, extra_sz=0)
-
-</code></pre>
 <h2 id="_4">運用</h2>
 <h3 id="gpu_3">GPUキャッシュの利用を確認する</h3>
 <p>GPUキャッシュの参照は透過的に行われます。ユーザはキャッシュの有無を意識する必要はなく、PG-Stromが自動的に判定して処理を切り替えます。</p>
-<p>以下のクエリ実行計画は、GPUキャッシュの設定されたテーブル dpoints への参照を含むものです。下から3行目の「GPU Cache」フィールドに、このテーブルのGPUキャッシュの基本的な情報が表示されており、このクエリでは dpoints テーブルを読み出すのではなく、GPUキャッシュを参照してクエリを実行する事がわかります。</p>
-<p>なお、<code>max_num_rows</code>に表示されているのはGPUキャッシュの保持できる最大の行数、<code>main</code>に表示されているのはGPUキャッシュの固定長フィールド用の領域の大きさ、<code>extra</code>に表示されているのは可変長データ用の領域の大きさです。</p>
-<pre><code>=# explain
-   select pref, city, count(*)
-     from giscity g, dpoints d
-    where pref = 'Tokyo'
-      and st_contains(g.geom,st_makepoint(d.x, d.y))
-    group by pref, city;
-                                               QUERY PLAN
---------------------------------------------------------------------------------------------------------
- HashAggregate  (cost=5638809.75..5638859.99 rows=5024 width=29)
-   Group Key: g.pref, g.city
-   -&gt;  Custom Scan (GpuPreAgg)  (cost=5638696.71..5638759.51 rows=5024 width=29)
-         Reduction: Local
-         Combined GpuJoin: enabled
-         GPU Preference: GPU0 (NVIDIA Tesla V100-PCIE-16GB)
-         -&gt;  Custom Scan (GpuJoin) on dpoints d  (cost=631923.57..5606933.23 rows=50821573 width=21)
-               Outer Scan: dpoints d  (cost=0.00..141628.18 rows=7999618 width=16)
-               Depth 1: GpuGiSTJoin(nrows 7999618...50821573)
-                        HeapSize: 3251.36KB
-                        IndexFilter: (g.geom ~ st_makepoint(d.x, d.y)) on giscity_geom_idx
-                        JoinQuals: st_contains(g.geom, st_makepoint(d.x, d.y))
-               GPU Preference: GPU0 (NVIDIA Tesla V100-PCIE-16GB)
-               GPU Cache: NVIDIA Tesla V100-PCIE-16GB [max_num_rows: 12000000, main: 772.51M, extra: 0]
-               -&gt;  Seq Scan on giscity g  (cost=0.00..8929.24 rows=6353 width=1883)
-                     Filter: ((pref)::text = 'Tokyo'::text)
-(16 rows)
-
+<p>以下のクエリ実行計画は、GPUキャッシュの設定されたテーブル dpoints への参照を含むものです。「GPU-Cache」フィールドに、このテーブルのGPUキャッシュの基本的な情報が表示されており、このクエリでは dpoints テーブルを読み出すのではなく、GPUキャッシュを参照してクエリを実行する事がわかります。</p>
+<p>なお、<code>cache-sz</code>に表示されているのはGPUごとのGPUキャッシュの大きさ、<code>gpumask</code>に表示されているのはGPUキャッシュを保持しているGPUのビットマスク（16進数）です。</p>
+<pre><code>=# explain select count(*) from dpoints where x &lt; 50;
+                                   QUERY PLAN
+--------------------------------------------------------------------------------
+ Aggregate  (cost=334.01..334.02 rows=1 width=8)
+   -&gt;  Custom Scan (GpuPreAgg) on dpoints  (cost=333.99..334.00 rows=1 width=8)
+         GPU Projection: pgstrom.nrows()
+         GPU Scan Quals: (x &lt; '50'::double precision) [plan: 1000000 -&gt; 497550]
+         GPU Group Key:
+         GPU-Cache: cache-sz: 1024MB, gpumask: 00000003
+         Scan-Engine: GPU-Direct with 2 GPUs &lt;0,1&gt;
+(7 rows)
 </code></pre>
 <h3 id="gpu_4">GPUキャッシュの状態を確認する</h3>
-<p>GPUキャッシュの現在の状態を確認するには<code>pgstrom.gpucache_info</code>ビューを使用します。</p>
-<pre><code>=# select * from pgstrom.gpucache_info ;
- database_oid | database_name | table_oid | table_name | signature  | refcnt | corrupted | gpu_main_sz | gpu_extra_sz |       redo_write_ts        | redo_write_nitems | redo_write_pos | redo_read_nitems | redo_read_pos | redo_sync_pos |  config_options
---------------+---------------+-----------+------------+------------+--------+-----------+-------------+--------------+----------------------------+-------------------+----------------+------------------+---------------+---------------+------------------------------------------------------------------------------------------------------------------------
-        12728 | postgres      |     25244 | mytest     | 6295279771 |      3 | f         |   675028992 |            0 | 2021-05-14 03:00:18.623503 |            500000 |       36000000 |           500000 |      36000000 |      36000000 | gpu_device_id=0,max_num_rows=10485760,redo_buffer_size=167772160,gpu_sync_interval=5000000,gpu_sync_threshold=41943040
-        12728 | postgres      |     25262 | dpoints    | 5985886065 |      3 | f         |   772505600 |            0 | 2021-05-14 03:00:18.524627 |           8000000 |      576000192 |          8000000 |     576000192 |     576000192 | gpu_device_id=0,max_num_rows=12000000,redo_buffer_size=167772160,gpu_sync_interval=5000000,gpu_sync_threshold=41943040
-(2 rows)
+<p>GPUキャッシュの現在の状態を確認するには<code>pgstrom.gpucache_info()</code>関数を使用します。
+引数にテーブルを指定すると、そのテーブルのGPUキャッシュの状態をJSON形式で返します。GPUキャッシュが設定されていないテーブルの場合は NULL を返します。
+引数を省略すると、全てのGPUキャッシュの状態と、その合計値をJSON形式で返します。</p>
+<pre><code>=# select pgstrom.gpucache_info('dpoints');
+{ &quot;database_oid&quot; : 190428, &quot;table_oid&quot; : 219029, &quot;table_sig&quot; : 2291764617,
+  &quot;table_name&quot; : &quot;dpoints&quot;, &quot;gpu_mask&quot; : &quot;00000003&quot;, &quot;cache_sz&quot; : 1073741824,
+  &quot;phase&quot; : &quot;ready&quot;,
+  &quot;gpus&quot; : [ { &quot;gpu-id&quot; : 0, &quot;nitems&quot; : 500432, &quot;usage&quot; : 36031104,
+               &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+               &quot;virtual_mem_sz&quot; : 1073741824, &quot;physical_mem_sz&quot; : 147409352 },
+             { &quot;gpu-id&quot; : 1, &quot;nitems&quot; : 499568, &quot;usage&quot; : 35968896,
+               &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+               &quot;virtual_mem_sz&quot; : 1073741824, &quot;physical_mem_sz&quot; : 147340232 } ] }
 </code></pre>
-<p>このビューで表示されるGPUキャッシュの状態は、その時点で初期ロードが終わっており、GPUデバイスメモリ上に領域が確保されているものだけである事に留意してください。
-つまり、トリガ関数が設定されているが初期ロードが終わっていない（まだ誰もアクセスしていない）場合、潜在的に確保されうるGPUキャッシュはまだ<code>pgstrom.gpucache_info</code>には現れません。</p>
 <p>各フィールドの意味は以下の通りです。</p>
 <ul>
 <li><code>database_oid</code><ul>
-<li>GPUキャッシュを設定したテーブルの属するデータベースのOIDです</li>
-</ul>
-</li>
-<li><code>database_name</code><ul>
-<li>GPUキャッシュを設定したテーブルの属するデータベースの名前です</li>
+<li>GPUキャッシュを設定したテーブルの属するデータベースのOIDです。</li>
 </ul>
 </li>
 <li><code>table_oid</code><ul>
 <li>GPUキャッシュを設定したテーブルのOIDです。必ずしも現在のデータベースとは限らない事に留意してください。</li>
 </ul>
 </li>
-<li><code>table_name</code><ul>
-<li>GPUキャッシュを設定したテーブルの名前です。必ずしも現在のデータベースとは限らない事に留意してください。</li>
-</ul>
-</li>
-<li><code>signature</code><ul>
+<li><code>table_sig</code><ul>
 <li>GPUキャッシュの一意性を示すハッシュ値です。例えば<code>ALTER TABLE</code>の前後などでこの値が変わる場合があります。</li>
 </ul>
 </li>
-<li><code>refcnt</code><ul>
-<li>GPUキャッシュの参照カウンタです。これは必ずしも最新の値を反映しているとは限りません。</li>
+<li><code>table_name</code><ul>
+<li>GPUキャッシュを設定したテーブルの名前です。現在のデータベースに属するテーブルの場合のみ表示されます。</li>
 </ul>
 </li>
-<li><code>corrupted</code><ul>
-<li>GPUキャッシュの内容が破損しているかどうかを示します。</li>
+<li><code>gpu_mask</code><ul>
+<li>GPUキャッシュを保持しているGPUのビットマスク（16進数）です。</li>
 </ul>
 </li>
-<li><code>gpu_main_sz</code><ul>
-<li>GPUキャッシュ上に確保された固定長データ用の領域のサイズです。</li>
+<li><code>cache_sz</code><ul>
+<li>GPUごとのGPUキャッシュの大きさ（バイト）です。</li>
 </ul>
 </li>
-<li><code>gpu_extra_sz</code><ul>
-<li>GPUキャッシュ上に確保された可変長データ用の領域のサイズです。</li>
-</ul>
-</li>
-<li><code>redo_write_ts</code><ul>
-<li>REDOログバッファを最後に更新した時刻です。</li>
-</ul>
-</li>
-<li><code>redo_write_nitems</code><ul>
-<li>REDOログバッファに書き込まれたREDOログの総数です。</li>
-</ul>
-</li>
-<li><code>redo_write_pos</code><ul>
-<li>REDOログバッファに書き込まれたREDOログの総バイト数です。</li>
-</ul>
-</li>
-<li><code>redo_read_nitems</code><ul>
-<li>REDOログバッファから読み出し、GPUに適用されたREDOログの総数です。</li>
-</ul>
-</li>
-<li><code>redo_read_pos</code><ul>
-<li>REDOログバッファから読み出し、GPUに適用されたREDOログの総バイト数です。</li>
-</ul>
-</li>
-<li><code>redo_sync_pos</code><ul>
-<li>REDOログバッファに書き込まれたREDOログのうち、既にGPUキャッシュへの適用をバックグラウンドワーカにリクエストした位置です。</li>
-<li>REDOログバッファの残り容量が逼迫してきた際に、多数のセッションが同時に非同期のリクエストを発生させる事を避けるため、内部的に使用されます。</li>
-</ul>
-</li>
-<li><code>config_options</code><ul>
-<li>GPUキャッシュのオプション文字列です。</li>
+<li><code>phase</code><ul>
+<li>GPUキャッシュの状態で、以下のいずれかです。<ul>
+<li><code>not_built</code> ... まだGPUキャッシュが構築されていない</li>
+<li><code>loading</code> ... 初期ロードの実行中</li>
+<li><code>ready</code> ... GPUキャッシュが利用可能</li>
+<li><code>corrupted</code> ... GPUキャッシュが破損しており、利用できない</li>
 </ul>
 </li>
 </ul>
+</li>
+<li><code>gpus</code><ul>
+<li>GPUごとのGPUキャッシュの状態です。<code>phase</code>が<code>corrupted</code>の場合は表示されません。<ul>
+<li><code>gpu-id</code> ... GPUのデバイス番号</li>
+<li><code>nitems</code> ... GPUキャッシュ上の行数</li>
+<li><code>usage</code> ... GPUキャッシュ上の行が消費している領域の大きさ（バイト）</li>
+<li><code>dead_nitems</code> ... 更新/削除によって不要となった行の数</li>
+<li><code>dead_space</code> ... 更新/削除によって不要となった行が消費している領域の大きさ（バイト）</li>
+<li><code>virtual_mem_sz</code> ... GPUキャッシュとして予約された仮想的な領域の大きさ（バイト）</li>
+<li><code>physical_mem_sz</code> ... GPUキャッシュが実際に消費している物理的な領域の大きさ（バイト）</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p>引数を省略した場合は、各テーブルのGPUキャッシュの状態が<code>caches</code>配列に格納され、併せてGPUキャッシュの数（<code>num_caches</code>）と、全GPUキャッシュの仮想的な領域の合計（<code>total_virtual_sz</code>）、物理的な領域の合計（<code>total_physical_sz</code>）が返されます。
+さらに、REDOログの処理状況を示す以下の配列が含まれます。各配列の要素はGPUのデバイス番号の順に並んでおり、値はサーバ起動時からの累積の件数です。</p>
+<ul>
+<li><code>num_logs_written</code><ul>
+<li>PostgreSQLバックエンドがGPUキャッシュのワーカに送出したREDOログの件数です。</li>
+</ul>
+</li>
+<li><code>num_logs_fetched</code><ul>
+<li>GPUキャッシュのワーカが受け取り、REDOログバッファに格納したREDOログの件数です。</li>
+</ul>
+</li>
+<li><code>num_logs_applied</code><ul>
+<li>REDOログバッファからGPUキャッシュに適用されたREDOログの件数です。</li>
+</ul>
+</li>
+</ul>
+<p>GPUキャッシュを参照するクエリは、実行を開始した時点の<code>num_logs_written</code>の値までのREDOログをワーカが受け取るのを待ってから、REDOログバッファに滞留しているREDOログを適用し、GPUキャッシュを参照します。
+そのため、<code>num_logs_fetched</code>や<code>num_logs_applied</code>が<code>num_logs_written</code>より小さい状態であっても、クエリの結果に影響はありません。
+<code>num_logs_applied</code>は、REDOログバッファに滞留しているREDOログの分だけ<code>num_logs_fetched</code>より小さくなります。</p>
+<p>なお、<code>gpus</code>に表示される統計情報は、GPUキャッシュのワーカが定期的に更新するものであり、必ずしも最新の値を反映しているとは限りません。</p>
+<pre><code>=# select pgstrom.gpucache_info();
+{ &quot;caches&quot; : [{ &quot;database_oid&quot; : 16384, &quot;table_oid&quot; : 315358, &quot;table_sig&quot; : 3063501467,
+                &quot;table_name&quot; : &quot;dpoints&quot;, &quot;gpu_mask&quot; : &quot;00000003&quot;, &quot;cache_sz&quot; : 536870912,
+                &quot;phase&quot; : &quot;ready&quot;,
+                &quot;gpus&quot; : [ { &quot;gpu-id&quot; : 0, &quot;nitems&quot; : 565, &quot;usage&quot; : 40680,
+                             &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+                             &quot;virtual_mem_sz&quot; : 536870912, &quot;physical_mem_sz&quot; : 53732928},
+                           { &quot;gpu-id&quot; : 1, &quot;nitems&quot; : 535, &quot;usage&quot; : 38520,
+                             &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+                             &quot;virtual_mem_sz&quot; : 536870912, &quot;physical_mem_sz&quot; : 53730528}]}],
+  &quot;num_caches&quot; : 1, &quot;total_virtual_sz&quot; : 1073741824, &quot;total_physical_sz&quot; : 107463456,
+  &quot;num_logs_written&quot; : [47153422, 2617198],
+  &quot;num_logs_fetched&quot; : [47153422, 2617198],
+  &quot;num_logs_applied&quot; : [47152850, 2617178] }
+</code></pre>
+<h3 id="_5">コンパクション</h3>
+<p>UPDATEやDELETEによって不要となった古いバージョンの行は、トランザクションのコミット後もGPUキャッシュ上の領域を消費し続けます。
+GPUキャッシュの空き領域が不足してREDOログを適用できなくなると、GPUキャッシュは自動的にコンパクション（不要な行を取り除き、領域を詰め直す処理）を実行します。</p>
+<p><code>pgstrom.gpucache_compaction(regclass)</code>関数を使用すると、指定したテーブルのGPUキャッシュに対して、明示的にコンパクションを要求する事ができます。</p>
 <h3 id="gpu_5">GPUキャッシュの破損と復元</h3>
-<p>GPUキャッシュに<code>max_num_rows</code>で指定した以上の行数を挿入しようとしたり、可変長データのバッファ長が肥大化しすぎたり、
-といった理由でGPUキャッシュにREDOログを適用できなかった場合、GPUキャッシュは破損（corrupted）状態に移行します。</p>
+<p>GPUキャッシュに<code>cache_size</code>で指定した領域に収まらない行数を挿入しようとした場合など、
+何らかの理由でGPUキャッシュにREDOログを適用できなかった場合、GPUキャッシュは破損（corrupted）状態に移行します。</p>
 <p>一度GPUキャッシュが破損すると、これを手動で復旧するまでは、検索/分析系のクエリでGPUキャッシュを参照する事はなくなり、
 また、テーブルの更新に際してもREDOログの記録を行わなくなります。
 （運悪く、検索/分析系のクエリが実行を開始した後にGPUキャッシュが破損した場合、そのクエリはエラーを返す事があります。）</p>
 <p>GPUバッファを破損状態から復元するのは <code>pgstrom.gpucache_recovery(regclass)</code> 関数です。
 REDOログを適用できなかった原因を取り除いた上でこの関数を実行すると、再度、GPUキャッシュの初期ロードを行い、元の状態への
 復旧を試みます。</p>
-<p>例えば、<code>max_num_rows</code> で指定した以上の行数を挿入しようとした場合であれば、トリガの定義を変更して <code>max_num_rows</code> 設定を
+<p>例えば、<code>cache_size</code> で指定した領域に収まらない行数を挿入しようとした場合であれば、トリガの定義を変更して <code>cache_size</code> 設定を
 拡大するか、テーブルから一部の行を削除した後で、<code>pgstrom.gpucache_recovery()</code>関数を実行するという事になります。</p>
+<h2 id="_6">従来のバージョンからの変更点</h2>
+<p>PG-Strom v6.2のGPUキャッシュは、従来のバージョンから以下の点が変更されています。</p>
+<ul>
+<li>1個のテーブルを複数のGPUにまたがってキャッシュできるようになりました。</li>
+<li>トリガのオプションは<code>gpumask</code>と<code>cache_size</code>の2つになりました。<ul>
+<li><code>gpu_device_id</code>は、<code>gpumask</code>に置き換えられました。</li>
+<li><code>max_num_rows</code>は廃止され、GPUキャッシュの大きさは<code>cache_size</code>で指定するようになりました。</li>
+<li><code>redo_buffer_size</code>、<code>gpu_sync_interval</code>、<code>gpu_sync_threshold</code>は廃止されました。</li>
+</ul>
+</li>
+<li><code>pgstrom.gpucache_info</code>ビューは廃止され、JSON形式で状態を返す<code>pgstrom.gpucache_info()</code>関数に置き換えられました。</li>
+<li><code>pgstrom.gpucache_apply_redo(regclass)</code>関数は、引数を取らない<code>pgstrom.gpucache_apply_redo()</code>関数に置き換えられました。</li>
+<li>設定パラメータ<code>pg_strom.gpucache_auto_preload</code>は廃止されました。</li>
+<li>EXPLAINの出力は、<code>GPU Cache</code>フィールドから<code>GPU-Cache</code>フィールドに変更されました。</li>
+</ul>
               
             </div>
           </div><footer>
