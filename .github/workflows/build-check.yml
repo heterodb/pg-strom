@@ -34,14 +34,14 @@ jobs:
     strategy:
       # List of PostgreSQL binary directory names under the configured root.
       # To add more PostgreSQL versions, append entries here, e.g.:
-      #   - 19.1
-      #   - 18.4
+      #   - "19.1"   (quote it; YAML reads an unquoted 19.0 as the number 19)
+      #   - "18.4"
       matrix:
         build_pgver:
-          - 16.13
-          - 17.12
-          - 18.3
-          - 19.0
+          - "16.13"
+          - "17.12"
+          - "18.3"
+          - "19.0"
       fail-fast: false
 
     steps:
@@ -120,9 +120,9 @@ jobs:
     strategy:
       matrix:
         test_pgver:
-          - 17.12
-          - 18.3
-          - 19.0
+          - "17.12"
+          - "18.3"
+          - "19.0"
       fail-fast: false
 
     steps:
