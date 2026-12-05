@@ -60,6 +60,11 @@ test: misc
 test: gpu_sort
 
 # ----------
+# GPU Cache
+# ----------
+test: gpu_cache
+
+# ----------
 # inet type operators and functions
 # ----------
 test: conv_text_inet
