@@ -139,8 +139,8 @@ trap cleanup EXIT INT TERM
 
 parse_failed_tests() {
   : > "${FAILED_LIST}"
-  grep -E '^not ok[[:space:]]+[0-9]+[[:space:]]+-[[:space:]]+' "${TEST_LOG}" \
-    | sed -E 's/^not ok[[:space:]]+[0-9]+[[:space:]]+-[[:space:]]+//' \
+  grep -E '^not ok[[:space:]]+[0-9]+[[:space:]]+[-+][[:space:]]+' "${TEST_LOG}" \
+    | sed -E 's/^not ok[[:space:]]+[0-9]+[[:space:]]+[-+][[:space:]]+//' \
     | awk '{print $1}' >> "${FAILED_LIST}" || true
   grep -E '^test[[:space:]]+[^[:space:]]+[[:space:]]+\.\.\.[[:space:]]+FAILED$' "${TEST_LOG}" | awk '{print $2}' >> "${FAILED_LIST}" || true
   grep -E '^FAILED test\(s\):' "${TEST_LOG}" | sed -E 's/^FAILED test\(s\):[[:space:]]*//' | tr ' ' '\n' >> "${FAILED_LIST}" || true
