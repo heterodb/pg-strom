@@ -363,141 +363,24 @@ ERROR:  target lists can have at most 1664 entries
 </code></pre>
 <h2 id="gpu-cache">GPU Cache</h2>
 <dl>
-<dt><code>pgstrom.gpucache_info</code> System View</dt>
-<dd>It shows the current status of GPU Cache.<br>Below is schema definition of the view.</dd>
-</dl>
-<table>
-<thead>
-<tr>
-<th style="text-align: left;">name</th>
-<th style="text-align: left;">type</th>
-<th>description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;"><code>database_oid</code></td>
-<td style="text-align: left;"><code>oid</code></td>
-<td>Database OID where the table with GPU Cache belongs to.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>database_name</code></td>
-<td style="text-align: left;"><code>text</code></td>
-<td>Database name where the table with GPU Cache belongs to.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>table_oid</code></td>
-<td style="text-align: left;"><code>oid</code></td>
-<td>Table OID that has GPU Cache. Note that it may not be in the current database.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>table_name</code></td>
-<td style="text-align: left;"><code>text</code></td>
-<td>Table name that has GPU Cache. Note that it may not be in the current database.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>signature</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>An identifier hash value of GPU Cache. It may be changed after <code>ALTER TABLE</code> for example.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>phase</code></td>
-<td style="text-align: left;"><code>text</code></td>
-<td>Phase of GPU cache construction: either <code>not_built</code>, <code>is_empty</code>, <code>is_loading</code>, <code>is_ready</code>, or <code>corrupted</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>rowid_num_used</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Number of allocated row-id</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>rowid_num_free</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Number of free row-id</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>gpu_main_sz</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Size of the fixed-length values area on the GPU Cache.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>gpu_main_nitems</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Number of tuples on the GPU Cache.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>gpu_extra_sz</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Size of the variable-length values area on the GPU Cache.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>gpu_extra_usage</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Size of the used variable-length values area on the GPU Cache.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>gpu_extra_dead</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Size of the free variable-length values area on the GPU Cache.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>redo_write_ts</code></td>
-<td style="text-align: left;"><code>timestamptz</code></td>
-<td>Last update timestamp on the REDO Log buffer</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>redo_write_nitems</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Total number of REDO Log entries written to the REDO Log buffer.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>redo_write_pos</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Total bytes of REDO Log entries written to the REDO Log buffer.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>redo_read_nitems</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Total number of REDO Log entries read from REDO Log buffer, and already applied to.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>redo_read_pos</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>Total bytes of REDO Log entries read from REDO Log buffer, and already applied to.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>redo_sync_pos</code></td>
-<td style="text-align: left;"><code>int8</code></td>
-<td>The latest position on the REDO Log buffer, where it is already required the background worker to synchronize onto the GPU Cache. When free space of REDO Log buffer becomes tight, it is internally used to avoid flood of simultaneous asynchronized requests by many sessions.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>config_options</code></td>
-<td style="text-align: left;"><code>text</code></td>
-<td>Options string of the GPU Cache</td>
-</tr>
-</tbody>
-</table>
-<p>Below is an example of <code>pgstrom.gpucache_info</code> system view.</p>
-<pre><code>=# select * from pgstrom.gpucache_info ;
- database_oid | database_name | table_oid |    table_name    | signature  |  phase   | rowid_num_used | rowid_num_free | gpu_main_sz | gpu_main_nitems | gpu_extra_sz | gpu_extra_usage | gpu_extra_dead |         redo_write_ts         | redo_write_nitems | redo_write_pos | redo_read_nitems | redo_read_pos |
-redo_sync_pos |                                                   config_options
---------------+---------------+-----------+------------------+------------+----------+----------------+----------------+-------------+-----------------+--------------+-----------------+----------------+-------------------------------+-------------------+----------------+------------------+---------------+---------------+---------------------------------------------------------------------------------------------------------------------
-       193450 | hoge          |    603029 | cache_test_table | 4529357070 | is_ready |           4000 |           6000 |      439904 |            4000 |      3200024 |          473848 |              0 | 2023-12-18 01:25:42.850193+09 |              4000 |         603368 |             4000 |        603368 |       603368 | gpu_device_id=0,max_num_rows=10000,redo_buffer_size=157286400,gpu_sync_interval=4000000,gpu_sync_threshold=10485760
-(1 row)
-</code></pre>
-<dl>
 <dt><code>trigger pgstrom.gpucache_sync_trigger()</code></dt>
 <dd></dd>
-<dd>A trigger function to synchronize GPU Cache on table updates. See <a href="../gpucache/">GPU Cache</a> chapter for more details.</dd>
-<dt><code>bigint pgstrom.gpucache_apply_redo(regclass)</code></dt>
+<dd>A trigger function to synchronize GPU Cache on table updates. You can specify the option string of <code>gpumask</code> and <code>cache_size</code> as its argument. See <a href="../gpucache/">GPU Cache</a> chapter for more details.</dd>
+<dt><code>json pgstrom.gpucache_info(regclass)</code></dt>
 <dd></dd>
-<dd>If the given table has GPU Cache configured, it forcibly applies the REDO log entries onto the GPU Cache.</dd>
-<dt><code>bigint pgstrom.gpucache_compaction(regclass)</code></dt>
+<dd>It returns the current status of GPU Cache of the given table in JSON format. It returns NULL if the table has no GPU Cache configured. See <a href="../gpucache/">GPU Cache</a> chapter for the meaning of each field.</dd>
+<dt><code>json pgstrom.gpucache_info()</code></dt>
 <dd></dd>
-<dd>If the given table has GPU Cache configured, it forcibly run compaction of the variable-length data buffer.</dd>
-<dt><code>bigint pgstrom.gpucache_recovery(regclass)</code></dt>
+<dd>It returns the current status of all the GPU Caches, their total, and the number of update logs processed on each GPU (<code>num_logs_written</code>, <code>num_logs_fetched</code> and <code>num_logs_applied</code>) in JSON format. See <a href="../gpucache/">GPU Cache</a> chapter for the meaning of each field.</dd>
+<dt><code>void pgstrom.gpucache_apply_redo()</code></dt>
 <dd></dd>
-<dd>It tries to recover the corrupted GPU cache.</dd>
+<dd>It requests to apply the pending update logs on all the GPU Caches.</dd>
+<dt><code>void pgstrom.gpucache_compaction(regclass)</code></dt>
+<dd></dd>
+<dd>If the given table has GPU Cache configured, it requests compaction of the GPU Cache.</dd>
+<dt><code>void pgstrom.gpucache_recovery(regclass)</code></dt>
+<dd></dd>
+<dd>It resets the corrupted GPU Cache to the <code>not_built</code> state, so that it is rebuilt on the next reference or update.</dd>
 </dl>
 <!--
 ##HyperLogLog Functions

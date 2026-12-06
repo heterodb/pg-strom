@@ -92,9 +92,13 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#check-status-of-gpu-cache">Check status of GPU Cache</a>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#compaction">Compaction</a>
+    </li>
     <li class="toctree-l3"><a class="reference internal" href="#gpu-cache-corruption-and-recovery">GPU Cache corruption and recovery</a>
     </li>
         </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#changes-from-the-former-versions">Changes from the former versions</a>
     </li>
     </ul>
                   </li>
@@ -175,10 +179,10 @@ Although the size is limited, GPU Cache is one option to achieve both high frequ
 <h2 id="architecture">Architecture</h2>
 <p>GPU Caches needs to satisfy two requirements: highly parallel update-based workloads and search/analytical queries on constantly up-to-date data.
 In many systems, the CPU and GPU are connected via the PCI-E bus, and there is a reasonable delay in their communication. Therefore, synchronizing GPU Cache every time a row is updated in the target table will significantly degrade the transaction performance.
-Using GPU Cache allocates a "REDO Log Buffer" on the shared memory on the host side in addition to the area on the memory of the GPU.
+Using GPU Cache allocates a "REDO Log Buffer" on the memory on the host side in addition to the area on the memory of the GPU.
 When a SQL command (INSERT, UPDATE, DELETE) is executed to update a table, the updated contents are copied to the REDO Log Buffer by the AFTER ROW trigger. Since this process can be completed by CPU and RAM alone without any GPU call, it has little impact on transaction performance.</p>
 <p><img alt="GPU Cache Architecture" src="../img/gpucache_arch.png" /></p>
-<p>When a certain amount of unapplied REDO Log Entries accumulate in the REDO Log Buffer, or a certain amount of time has passed since the last write, it is loaded by a background worker process (GPU memory keeper) and applied to GPU Cache.
+<p>When a certain amount of unapplied REDO Log Entries accumulate in the REDO Log Buffer, or a certain amount of time has passed since the last write, it is loaded by the worker for GPU Cache in the GPU Service and applied to GPU Cache.
 At this time, REDO Log Entries are transferred to the GPU in batches and processed in parallel by thousands of processor cores on the GPU, so delays caused by this process are rarely a problem.</p>
 <p>Search/analysis queries against the target table in GPU Cache do not load the table data, but use the data mapped from GPU Cache pre-allocated on the GPU device memory.
 If there are any unapplied REDO Logs at the start of the search/analysis query, they will all be applied to GPU Cache. 
@@ -188,30 +192,25 @@ This means that the results of a search/analysis query scanning the target GPU C
 on AFTER INSERT OR UPDATE OR DELETE for each row.</p>
 <p>If GPU Cache is used on the replication slave, the invocation mode of this trigger must be <code>ALWAYS</code>.</p>
 <p>Below is an example to configure GPU Cache on the <code>dpoints</code> table.</p>
-<pre><code>=# create trigger row_sync after insert or update or delete on dpoints_even for row
+<pre><code>=# create trigger row_sync after insert or update or delete on dpoints for row
                   execute function pgstrom.gpucache_sync_trigger();
-=# alter table dpoints_even enable always trigger row_sync;
+=# alter table dpoints enable always trigger row_sync;
 </code></pre>
 <h3 id="gpu-cache-customize">GPU Cache Customize</h3>
 <p>You can customize GPU Cache by specifying an optional string in the form of KEY=VALUE as an argument to GPU Cache line trigger. Please note that where you should specify is not to the syntax trigger.
-The following SQL statement is an example of creating a GPU Cache whose maximum row count is 2.5 million rows and the size of the REDO Log Buffer is 100MB.</p>
-<pre><code>=# create trigger row_sync after insert or update or delete on dpoints_even for row
-   execute function pgstrom.gpucache_sync_trigger('max_num_rows=2500000,redo_buffer_size=100m');
+To specify multiple options, separate them by commas.
+The following SQL statement is an example of creating a GPU Cache with 4GB of area on each of GPU0 and GPU1 (<code>gpumask=3</code>).</p>
+<pre><code>=# create trigger row_sync after insert or update or delete on dpoints for row
+   execute function pgstrom.gpucache_sync_trigger('gpumask=3,cache_size=4g');
 </code></pre>
 <p>The options that can be given to the argument of the line trigger are shown below.</p>
 <dl>
-<dt><code>gpu_device_id=GPU_ID</code> (default: 0)</dt>
-<dd>Specify the target GPU device ID to allocate GPU Cache.</dd>
-<dt><code>max_num_rows=NROWS</code> (default: 10485760)</dt>
-<dd>Specify the number of rows that can be allocated on GPU Cache.</dd>
-<dd>Just as with PostgreSQL tables, GPU Cache needs to retain updated rows prior to commit for visibility control, so <code>max_num_rows</code> should be specified with some margin. Note that the old version of the updated/deleted row will be released after the transaction is committed.</dd>
-<dt><code>redo_buffer_size=SIZE</code> (default: 160m)</dt>
-<dd>Specify the size of REDO Log Buffer. You can use k, m and g as the unit.</dd>
-<dt><code>gpu_sync_interval=SECONDS</code> (default: 5)</dt>
-<dd>If the specified time has passed since the last write to the REDO Log Buffer, REDO Log will be applied to the GPU, regardless of the number of rows updated.</dd>
-<dt><code>gpu_sync_threshold=SIZE</code> (default: 25% of <code>redo_buffer_size</code>)</dt>
-<dd>When the unapplied REDO Log in the REDO Log Buffer reaches SIZE bytes, it is applied to the GPU side.</dd>
-<dd>You can use k, m and g as the unit.</dd>
+<dt><code>gpumask=MASK</code> (default: all the GPUs)</dt>
+<dd>Specify the target GPUs to allocate GPU Cache, as a bitmask in decimal. For example, <code>1</code> for GPU0 only, <code>2</code> for GPU1 only, and <code>3</code> for both of GPU0 and GPU1.</dd>
+<dd>If multiple GPUs are specified, each row of the table is distributed to these GPUs.</dd>
+<dt><code>cache_size=SIZE</code> (default: 512m)</dt>
+<dd>Specify the size of GPU Cache to be allocated for each GPU. You can use k, m and g as the unit. The minimum value is 64MB.</dd>
+<dd>Just as with PostgreSQL tables, GPU Cache needs to retain updated rows prior to commit and the old version of updated/deleted rows for visibility control, so <code>cache_size</code> should be specified with some margin.</dd>
 </dl>
 <h3 id="gpu-cache-options">GPU Cache Options</h3>
 <p>Below are GPU Cache related PostgreSQL configuration parameters.</p>
@@ -220,142 +219,151 @@ The following SQL statement is an example of creating a GPU Cache whose maximum 
 <dd>This option controls whether search/analytical queries will use GPU Cache or not.</dd>
 <dd>If this value is off, the data will be read from the table each time, ignoring GPU Cache even if it is available.</dd>
 <dd>Note that this setting has no effect on REDO Log Buffer appending by triggers.</dd>
-<dt><code>pg_strom.gpucache_auto_preload</code> (default: NULL)</dt>
-<dd>When PostgreSQL is started/restarted, GPU Cache for the table specified by this parameter will be built in advance.</dd>
-<dd>The value should be in the format: <code>DATABASE_NAME.SCHEMA_NAME.TABLE_NAME</code>. To specify multiple tables, separate them by commas.</dd>
-<dd>If GPU Cache is not built, the PostgreSQL backend process that first attempts to access GPU Cache will scan the entire target table and transfer it to the GPU. This process usually takes a considerable amount of time. However, by specifying the tables that should be loaded in this option, you can avoid waiting too long the first time you run a search/analysis query.</dd>
-<dd>If this parameter is set to '*', it will attempt to load the contents of all tables with GPU Cache into the GPU in order. At this time, the background worker will access all the databases in order, and will return exit code 1 to prompt the postmaster to restart.</dd>
-<dd>The server startup log will show that the "GPUCache Startup Preloader" exited with exit code 1 as follows, but this is not abnormal.</dd>
 </dl>
-<pre><code> LOG:  database system is ready to accept connections
- LOG:  background worker &quot;GPUCache Startup Preloader&quot; (PID 856418) exited with exit code 1
- LOG:  background worker &quot;GPUCache Startup Preloader&quot; (PID 856427) exited with exit code 1
- LOG:  create GpuCacheSharedState dpoints:164c95f71
- LOG:  gpucache: AllocMemory dpoints:164c95f71 (main_sz=772505600, extra_sz=0)
- LOG:  gpucache: auto preload 'public.dpoints' (DB: postgres)
- LOG:  create GpuCacheSharedState mytest:1773a589b
- LOG:  gpucache: auto preload 'public.mytest' (DB: postgres)
- LOG:  gpucache: AllocMemory mytest:1773a589b (main_sz=675028992, extra_sz=0)
-
-</code></pre>
 <h2 id="operations">Operations</h2>
 <h3 id="confirm-gpu-cache-usage">Confirm GPU Cache usage</h3>
 <p>GPU Cache is referred to transparently. The user does not need to be aware of the presence or absence of GPU Cache, and PG-Strom will automatically determine and switch the process.</p>
 <p>The following is the query plan for a query that refers to the table "dpoints" which has GPU Cache set.
-The 3rd row from the bottom, in the "GPU Cache" field, shows the basic information about GPU Cache of this table. We can see that the query is executed with referring to GPU Cache and not the "dpoints" table.</p>
-<p>Note that the meaning of each item is as follows: <code>max_num_rows</code> indicates the maximum number of rows that GPU Cache can hold; <code>main</code> indicates the size of the area in GPU Cache for fixed-length fields; <code>extra</code> indicates the size of the area for variable-length data. </p>
-<pre><code>=# explain
-   select pref, city, count(*)
-     from giscity g, dpoints d
-    where pref = 'Tokyo'
-      and st_contains(g.geom,st_makepoint(d.x, d.y))
-    group by pref, city;
-                                               QUERY PLAN
---------------------------------------------------------------------------------------------------------
- HashAggregate  (cost=5638809.75..5638859.99 rows=5024 width=29)
-   Group Key: g.pref, g.city
-   -&gt;  Custom Scan (GpuPreAgg)  (cost=5638696.71..5638759.51 rows=5024 width=29)
-         Reduction: Local
-         Combined GpuJoin: enabled
-         GPU Preference: GPU0 (NVIDIA Tesla V100-PCIE-16GB)
-         -&gt;  Custom Scan (GpuJoin) on dpoints d  (cost=631923.57..5606933.23 rows=50821573 width=21)
-               Outer Scan: dpoints d  (cost=0.00..141628.18 rows=7999618 width=16)
-               Depth 1: GpuGiSTJoin(nrows 7999618...50821573)
-                        HeapSize: 3251.36KB
-                        IndexFilter: (g.geom ~ st_makepoint(d.x, d.y)) on giscity_geom_idx
-                        JoinQuals: st_contains(g.geom, st_makepoint(d.x, d.y))
-               GPU Preference: GPU0 (NVIDIA Tesla V100-PCIE-16GB)
-               GPU Cache: NVIDIA Tesla V100-PCIE-16GB [max_num_rows: 12000000, main: 772.51M, extra: 0]
-               -&gt;  Seq Scan on giscity g  (cost=0.00..8929.24 rows=6353 width=1883)
-                     Filter: ((pref)::text = 'Tokyo'::text)
-(16 rows)
-
+The "GPU-Cache" field shows the basic information about GPU Cache of this table. We can see that the query is executed with referring to GPU Cache and not the "dpoints" table.</p>
+<p>Note that <code>cache-sz</code> shows the size of GPU Cache for each GPU, and <code>gpumask</code> shows the bitmask (in hexadecimal) of the GPUs that keep the GPU Cache.</p>
+<pre><code>=# explain select count(*) from dpoints where x &lt; 50;
+                                   QUERY PLAN
+--------------------------------------------------------------------------------
+ Aggregate  (cost=334.01..334.02 rows=1 width=8)
+   -&gt;  Custom Scan (GpuPreAgg) on dpoints  (cost=333.99..334.00 rows=1 width=8)
+         GPU Projection: pgstrom.nrows()
+         GPU Scan Quals: (x &lt; '50'::double precision) [plan: 1000000 -&gt; 497550]
+         GPU Group Key:
+         GPU-Cache: cache-sz: 1024MB, gpumask: 00000003
+         Scan-Engine: GPU-Direct with 2 GPUs &lt;0,1&gt;
+(7 rows)
 </code></pre>
 <h3 id="check-status-of-gpu-cache">Check status of GPU Cache</h3>
-<p>Use the <code>pgstrom.gpucache_info</code> view to check the current state of GPU Cache.</p>
-<pre><code>=# select * from pgstrom.gpucache_info ;
- database_oid | database_name | table_oid | table_name | signature  | refcnt | corrupted | gpu_main_sz | gpu_extra_sz |       redo_write_ts        | redo_write_nitems | redo_write_pos | redo_read_nitems | redo_read_pos | redo_sync_pos |  config_options
---------------+---------------+-----------+------------+------------+--------+-----------+-------------+--------------+----------------------------+-------------------+----------------+------------------+---------------+---------------+------------------------------------------------------------------------------------------------------------------------
-        12728 | postgres      |     25244 | mytest     | 6295279771 |      3 | f         |   675028992 |            0 | 2021-05-14 03:00:18.623503 |            500000 |       36000000 |           500000 |      36000000 |      36000000 | gpu_device_id=0,max_num_rows=10485760,redo_buffer_size=167772160,gpu_sync_interval=5000000,gpu_sync_threshold=41943040
-        12728 | postgres      |     25262 | dpoints    | 5985886065 |      3 | f         |   772505600 |            0 | 2021-05-14 03:00:18.524627 |           8000000 |      576000192 |          8000000 |     576000192 |     576000192 | gpu_device_id=0,max_num_rows=12000000,redo_buffer_size=167772160,gpu_sync_interval=5000000,gpu_sync_threshold=41943040
-(2 rows)
+<p>Use the <code>pgstrom.gpucache_info()</code> function to check the current state of GPU Cache.
+If a table is given as argument, it returns the status of GPU Cache of the table in JSON format. It returns NULL if the table has no GPU Cache configured.
+If the argument is omitted, it returns the status of all the GPU Caches and their total in JSON format.</p>
+<pre><code>=# select pgstrom.gpucache_info('dpoints');
+{ &quot;database_oid&quot; : 190428, &quot;table_oid&quot; : 219029, &quot;table_sig&quot; : 2291764617,
+  &quot;table_name&quot; : &quot;dpoints&quot;, &quot;gpu_mask&quot; : &quot;00000003&quot;, &quot;cache_sz&quot; : 1073741824,
+  &quot;phase&quot; : &quot;ready&quot;,
+  &quot;gpus&quot; : [ { &quot;gpu-id&quot; : 0, &quot;nitems&quot; : 500432, &quot;usage&quot; : 36031104,
+               &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+               &quot;virtual_mem_sz&quot; : 1073741824, &quot;physical_mem_sz&quot; : 147409352 },
+             { &quot;gpu-id&quot; : 1, &quot;nitems&quot; : 499568, &quot;usage&quot; : 35968896,
+               &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+               &quot;virtual_mem_sz&quot; : 1073741824, &quot;physical_mem_sz&quot; : 147340232 } ] }
 </code></pre>
-<p>Note that <code>pgstrom.gpucache_info</code> will only show the status of GPU Caches that have been initially loaded and have space allocated on the GPU device memory at that time. In other words, if the trigger function is set but not yet initially loaded (no one has accessed it yet), the potentially allocated GPU Cache will not be shown yet.</p>
 <p>The meaning of each field is as follows:</p>
 <ul>
 <li><code>database_oid</code><ul>
 <li>The OID of the database to which the table with GPU Cache enabled exists.</li>
 </ul>
 </li>
-<li><code>database_name</code><ul>
-<li>The name of the database to which the table with GPU Cache enabled exists.</li>
-</ul>
-</li>
 <li><code>table_oid</code><ul>
 <li>The OID of the table with GPU Cache enabled. Note that the database this table exists in is not necessarily the database you are connected to.</li>
 </ul>
 </li>
-<li><code>table_name</code><ul>
-<li>The name of the table with GPU Cache enabled. Note that the database this table exists in is not necessarily the database you are connected to.</li>
-</ul>
-</li>
-<li><code>signature</code><ul>
+<li><code>table_sig</code><ul>
 <li>A hash value indicating the uniqueness of GPU Cache. This value may change, for example, before and after executing <code>ALTER TABLE</code>.</li>
 </ul>
 </li>
-<li><code>refcnt</code><ul>
-<li>Reference counter of the GPU Cache. It does not always reflect the latest value.</li>
+<li><code>table_name</code><ul>
+<li>The name of the table with GPU Cache enabled. It is shown only if the table belongs to the current database.</li>
 </ul>
 </li>
-<li><code>corrupted</code><ul>
-<li>Shows whether the GPU Cache is corrupted.</li>
+<li><code>gpu_mask</code><ul>
+<li>The bitmask (in hexadecimal) of the GPUs that keep the GPU Cache.</li>
 </ul>
 </li>
-<li><code>gpu_main_sz</code><ul>
-<li>The size of the area reserved in GPU Cache for fixed-length data.</li>
+<li><code>cache_sz</code><ul>
+<li>The size of GPU Cache for each GPU in bytes.</li>
 </ul>
 </li>
-<li><code>gpu_extra_sz</code><ul>
-<li>The size of the area reserved in GPU Cache for variable-length data.</li>
-</ul>
-</li>
-<li><code>redo_write_ts</code><ul>
-<li>The time when the REDO Log Buffer was last updated.</li>
-</ul>
-</li>
-<li><code>redo_write_nitems</code><ul>
-<li>The total number of REDO Logs in the REDO Log Buffer.</li>
-</ul>
-</li>
-<li><code>redo_write_pos</code><ul>
-<li>The total size (in bytes) of the REDO Logs in the REDO Log Buffer.</li>
-</ul>
-</li>
-<li><code>redo_read_nitems</code><ul>
-<li>The total number of REDO Logs read from the REDO Log Buffer and applied to the GPU.</li>
-</ul>
-</li>
-<li><code>redo_read_pos</code><ul>
-<li>The total size (in bytes) of REDO Logs read from the REDO Log Buffer and applied to the GPU.</li>
-</ul>
-</li>
-<li><code>redo_sync_pos</code><ul>
-<li>The position of the REDO Log which is scheduled to be applied to GPU Cache by the background worker on the REDO Log Buffer.</li>
-<li>This is used internally to avoid a situation where many sessions generate asynchronous requests at the same time when the remaining REDO Log Buffer is running out.</li>
-</ul>
-</li>
-<li><code>config_options</code><ul>
-<li>The optional string to customize GPU Cache.</li>
+<li><code>phase</code><ul>
+<li>The phase of GPU Cache; one of the following.<ul>
+<li><code>not_built</code> ... GPU Cache is not built yet</li>
+<li><code>loading</code> ... initial loading is in progress</li>
+<li><code>ready</code> ... GPU Cache is available</li>
+<li><code>corrupted</code> ... GPU Cache is corrupted and not available</li>
 </ul>
 </li>
 </ul>
+</li>
+<li><code>gpus</code><ul>
+<li>The status of GPU Cache for each GPU. It is not shown if <code>phase</code> is <code>corrupted</code>.<ul>
+<li><code>gpu-id</code> ... device number of the GPU</li>
+<li><code>nitems</code> ... number of rows on the GPU Cache</li>
+<li><code>usage</code> ... size of the area consumed by the rows on the GPU Cache in bytes</li>
+<li><code>dead_nitems</code> ... number of rows that became unnecessary by update/delete</li>
+<li><code>dead_space</code> ... size of the area consumed by the rows that became unnecessary by update/delete in bytes</li>
+<li><code>virtual_mem_sz</code> ... size of the virtual area reserved for the GPU Cache in bytes</li>
+<li><code>physical_mem_sz</code> ... size of the physical area actually consumed by the GPU Cache in bytes</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p>If the argument is omitted, the status of GPU Cache of each table is stored in the <code>caches</code> array, with the number of GPU Caches (<code>num_caches</code>), the total size of the virtual area (<code>total_virtual_sz</code>) and the total size of the physical area (<code>total_physical_sz</code>) of all the GPU Caches.
+In addition, it contains the following arrays that show the progress of the REDO Logs. Each array has one element per GPU in the order of the device number, and each value is the cumulative number since the server started.</p>
+<ul>
+<li><code>num_logs_written</code><ul>
+<li>The number of REDO Logs sent by the PostgreSQL backends to the worker of GPU Cache.</li>
+</ul>
+</li>
+<li><code>num_logs_fetched</code><ul>
+<li>The number of REDO Logs received by the worker of GPU Cache and stored in the REDO Log Buffer.</li>
+</ul>
+</li>
+<li><code>num_logs_applied</code><ul>
+<li>The number of REDO Logs applied from the REDO Log Buffer to the GPU Cache.</li>
+</ul>
+</li>
+</ul>
+<p>A query that references GPU Cache first waits until the worker receives the REDO Logs up to the value of <code>num_logs_written</code> at the time the query started, then applies the REDO Logs pending in the REDO Log Buffer, and references the GPU Cache.
+So, even if <code>num_logs_fetched</code> or <code>num_logs_applied</code> is smaller than <code>num_logs_written</code>, it does not affect the query results.
+<code>num_logs_applied</code> is smaller than <code>num_logs_fetched</code> by the number of REDO Logs pending in the REDO Log Buffer.</p>
+<p>Note that the statistics shown in <code>gpus</code> are updated periodically by the worker of GPU Cache, so they do not always reflect the latest values.</p>
+<pre><code>=# select pgstrom.gpucache_info();
+{ &quot;caches&quot; : [{ &quot;database_oid&quot; : 16384, &quot;table_oid&quot; : 315358, &quot;table_sig&quot; : 3063501467,
+                &quot;table_name&quot; : &quot;dpoints&quot;, &quot;gpu_mask&quot; : &quot;00000003&quot;, &quot;cache_sz&quot; : 536870912,
+                &quot;phase&quot; : &quot;ready&quot;,
+                &quot;gpus&quot; : [ { &quot;gpu-id&quot; : 0, &quot;nitems&quot; : 565, &quot;usage&quot; : 40680,
+                             &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+                             &quot;virtual_mem_sz&quot; : 536870912, &quot;physical_mem_sz&quot; : 53732928},
+                           { &quot;gpu-id&quot; : 1, &quot;nitems&quot; : 535, &quot;usage&quot; : 38520,
+                             &quot;dead_nitems&quot; : 0, &quot;dead_space&quot; : 0,
+                             &quot;virtual_mem_sz&quot; : 536870912, &quot;physical_mem_sz&quot; : 53730528}]}],
+  &quot;num_caches&quot; : 1, &quot;total_virtual_sz&quot; : 1073741824, &quot;total_physical_sz&quot; : 107463456,
+  &quot;num_logs_written&quot; : [47153422, 2617198],
+  &quot;num_logs_fetched&quot; : [47153422, 2617198],
+  &quot;num_logs_applied&quot; : [47152850, 2617178] }
+</code></pre>
+<h3 id="compaction">Compaction</h3>
+<p>The old version of rows that became unnecessary by UPDATE or DELETE keep consuming the area on the GPU Cache even after the commit of the transaction.
+When the free area of the GPU Cache becomes insufficient to apply the REDO Logs, the GPU Cache automatically runs compaction (a process to remove unnecessary rows and to pack the area).</p>
+<p>The <code>pgstrom.gpucache_compaction(regclass)</code> function explicitly requests compaction of the GPU Cache of the specified table.</p>
 <h3 id="gpu-cache-corruption-and-recovery">GPU Cache corruption and recovery</h3>
-<p>If and when REDO logs could not be applied on the GPU cache by some reasons, like insertion of more rows than the <code>max_num_rows</code> configuration, or too much consumption of variable-length data buffer, GPU cache moves to the "corrupted" state.</p>
+<p>If and when REDO logs could not be applied on the GPU cache by some reasons, like insertion of more rows than the area specified by the <code>cache_size</code> configuration, GPU cache moves to the "corrupted" state.</p>
 <p>Once GPU cache gets corrupted, search/analysis SQL does not reference the GPU cache, and table updates stops writing REDO log.
 (If GPU cache gets corrupted after beginning of a search/analysis SQL unfortunately, this query may raise an error.)</p>
 <p>The <code>pgstrom.gpucache_recovery(regclass)</code> function recovers the GPU cache from the corrupted state.
 If you run this function after removal of the cause where REDO logs could not be applied, it runs initial-loading of the GPU cache again, then tries to recover the GPU cache.</p>
-<p>For example, if GPU cache gets corrupted because you tried to insert more rows than the <code>max_num_rows</code>, you reconfigure the trigger with expanded <code>max_num_rows</code> configuration or you delete a part of rows from the table, then runs <code>pgstrom.gpucache_recovery()</code> function.</p>
+<p>For example, if GPU cache gets corrupted because you tried to insert more rows than the area specified by the <code>cache_size</code>, you reconfigure the trigger with expanded <code>cache_size</code> configuration or you delete a part of rows from the table, then runs <code>pgstrom.gpucache_recovery()</code> function.</p>
+<h2 id="changes-from-the-former-versions">Changes from the former versions</h2>
+<p>GPU Cache in PG-Strom v6.2 has the following changes from the former versions.</p>
+<ul>
+<li>A table can be cached across multiple GPUs.</li>
+<li>The options of the trigger are now <code>gpumask</code> and <code>cache_size</code>.<ul>
+<li><code>gpu_device_id</code> is replaced by <code>gpumask</code>.</li>
+<li><code>max_num_rows</code> is removed, and the size of GPU Cache is specified by <code>cache_size</code>.</li>
+<li><code>redo_buffer_size</code>, <code>gpu_sync_interval</code> and <code>gpu_sync_threshold</code> are removed.</li>
+</ul>
+</li>
+<li><code>pgstrom.gpucache_info</code> view is removed, and replaced by <code>pgstrom.gpucache_info()</code> function that returns the status in JSON format.</li>
+<li><code>pgstrom.gpucache_apply_redo(regclass)</code> function is replaced by <code>pgstrom.gpucache_apply_redo()</code> function that takes no arguments.</li>
+<li>The configuration parameter <code>pg_strom.gpucache_auto_preload</code> is removed.</li>
+<li>The EXPLAIN output is changed from <code>GPU Cache</code> field to <code>GPU-Cache</code> field.</li>
+</ul>
               
             </div>
           </div><footer>
