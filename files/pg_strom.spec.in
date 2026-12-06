@@ -15,16 +15,14 @@ AutoReqProv: no
 
 %define __githash       @@PGSTROM_GITHASH@@
 %define __cuda_path     /usr/local/cuda
-%define __pg_config_15  /usr/pgsql-15/bin/pg_config
-%define __pg_config_16  /usr/pgsql-16/bin/pg_config
 %define __pg_config_17  /usr/pgsql-17/bin/pg_config
 %define __pg_config_18  /usr/pgsql-18/bin/pg_config
+%define __pg_config_19  /usr/pgsql-19/bin/pg_config
 %define __heterodb_extra_min_version 6.5
 
-%define __HAS_PG15      %(test -x %{__pg_config_15} && echo -n 1 || echo -n 0)
-%define __HAS_PG16      %(test -x %{__pg_config_16} && echo -n 1 || echo -n 0)
 %define __HAS_PG17      %(test -x %{__pg_config_17} && echo -n 1 || echo -n 0)
 %define __HAS_PG18      %(test -x %{__pg_config_18} && echo -n 1 || echo -n 0)
+%define __HAS_PG19      %(test -x %{__pg_config_19} && echo -n 1 || echo -n 0)
 %define __ARROW_VERSION   %(pkgconf --exists arrow   && pkgconf --modversion arrow   | awk -F. '{printf "%02u", $1}' || echo -n 00)
 %define __PARQUET_VERSION %(pkgconf --exists parquet && pkgconf --modversion parquet | awk -F. '{printf "%02u", $1}' || echo -n 00)
 %define __ARROW_PARQUET_MIN_VERSION 23
@@ -34,68 +32,6 @@ AutoReqProv: no
 %description
 PG-Strom is an extension for PostgreSQL, to accelerate large data processing
 queries using the capability of GPU and NVME devices.
-
-# ----------------------------------------------------------------
-#  PostgreSQL 15 subpackage
-# ----------------------------------------------------------------
-%if %{__HAS_PG15}
-%package PG15
-Summary: PG-Strom extension module for PostgreSQL v15
-Group: Applications/Databases
-BuildRequires: postgresql15
-BuildRequires: postgresql15-devel
-BuildRequires: arrow-devel >= %{__ARROW_PARQUET_MIN_VERSION}
-BuildRequires: parquet-devel >= %{__ARROW_PARQUET_MIN_VERSION}
-BuildRequires: numactl-devel
-Requires: postgresql15-server
-Recommends: heterodb-extra >= %{__heterodb_extra_min_version}
-Requires: %{name}
-Requires: arrow%{__ARROW_VERSION}00-libs
-Requires: parquet%{__PARQUET_VERSION}00-libs
-Requires: numactl-devel
-Requires(post): %{_sbindir}/update-alternatives
-Requires(postun): %{_sbindir}/update-alternatives
-
-%description PG15
-PG-Strom %{version}-%{release} built for PostgreSQL v15, based on %{__githash}
-
-%define __pkglibdir_15     %(%{__pg_config_15} --pkglibdir)
-%define __pkgbindir_15     %(%{__pg_config_15} --bindir)
-%define __pkgsharedir_15   %(%{__pg_config_15} --sharedir)
-%define __systemd_conf_15  %{_unitdir}/postgresql-15.service.d/pg_strom.conf
-%define __make_options_15  PG_CONFIG=%{__pg_config_15} %{__make_options_common} BINDIR=%{__pkgbindir_15}
-%endif
-
-# ----------------------------------------------------------------
-#  PostgreSQL 16 subpackage
-# ----------------------------------------------------------------
-%if %{__HAS_PG16}
-%package PG16
-Summary: PG-Strom extension module for PostgreSQL v16
-Group: Applications/Databases
-BuildRequires: postgresql16
-BuildRequires: postgresql16-devel
-BuildRequires: arrow-devel >= %{__ARROW_PARQUET_MIN_VERSION}
-BuildRequires: parquet-devel >= %{__ARROW_PARQUET_MIN_VERSION}
-BuildRequires: numactl-devel
-Requires: postgresql16-server
-Recommends: heterodb-extra >= %{__heterodb_extra_min_version}
-Requires: %{name}
-Requires: arrow%{__ARROW_VERSION}00-libs
-Requires: parquet%{__PARQUET_VERSION}00-libs
-Requires: numactl-devel
-Requires(post): %{_sbindir}/update-alternatives
-Requires(postun): %{_sbindir}/update-alternatives
-
-%description PG16
-PG-Strom %{version}-%{release} built for PostgreSQL v16, based on %{__githash}
-
-%define __pkglibdir_16     %(%{__pg_config_16} --pkglibdir)
-%define __pkgbindir_16     %(%{__pg_config_16} --bindir)
-%define __pkgsharedir_16   %(%{__pg_config_16} --sharedir)
-%define __systemd_conf_16  %{_unitdir}/postgresql-16.service.d/pg_strom.conf
-%define __make_options_16  PG_CONFIG=%{__pg_config_16} %{__make_options_common} BINDIR=%{__pkgbindir_16}
-%endif
 
 # ----------------------------------------------------------------
 #  PostgreSQL 17 subpackage
@@ -159,16 +95,39 @@ PG-Strom %{version}-%{release} built for PostgreSQL v18, based on %{__githash}
 %define __make_options_18  PG_CONFIG=%{__pg_config_18} %{__make_options_common} BINDIR=%{__pkgbindir_18}
 %endif
 
+# ----------------------------------------------------------------
+#  PostgreSQL 18 subpackage
+# ----------------------------------------------------------------
+%if %{__HAS_PG19}
+%package PG19
+Summary: PG-Strom extension module for PostgreSQL v19
+Group: Applications/Databases
+BuildRequires: postgresql19
+BuildRequires: postgresql19-devel
+BuildRequires: arrow-devel >= %{__ARROW_PARQUET_MIN_VERSION}
+BuildRequires: parquet-devel >= %{__ARROW_PARQUET_MIN_VERSION}
+BuildRequires: numactl-devel
+Requires: postgresql19-server
+Recommends: heterodb-extra >= %{__heterodb_extra_min_version}
+Requires: %{name}
+Requires: arrow%{__ARROW_VERSION}00-libs
+Requires: parquet%{__PARQUET_VERSION}00-libs
+Requires: numactl-devel
+Requires(post): %{_sbindir}/update-alternatives
+Requires(postun): %{_sbindir}/update-alternatives
+
+%description PG19
+PG-Strom %{version}-%{release} built for PostgreSQL v19, based on %{__githash}
+
+%define __pkglibdir_19     %(%{__pg_config_19} --pkglibdir)
+%define __pkgbindir_19     %(%{__pg_config_19} --bindir)
+%define __pkgsharedir_19   %(%{__pg_config_19} --sharedir)
+%define __systemd_conf_19  %{_unitdir}/postgresql-19.service.d/pg_strom.conf
+%define __make_options_19  PG_CONFIG=%{__pg_config_19} %{__make_options_common} BINDIR=%{__pkgbindir_19}
+%endif
+
 %prep
 %setup -q -n @@STROM_TARBALL@@
-%if %{__HAS_PG15}
-%{__rm} -rf ../PG15
-%{__cp} -dpR . ../PG15
-%endif
-%if %{__HAS_PG16}
-%{__rm} -rf ../PG16
-%{__cp} -dpR . ../PG16
-%endif
 %if %{__HAS_PG17}
 %{__rm} -rf ../PG17
 %{__cp} -dpR . ../PG17
@@ -177,32 +136,18 @@ PG-Strom %{version}-%{release} built for PostgreSQL v18, based on %{__githash}
 %{__rm} -rf ../PG18
 %{__cp} -dpR . ../PG18
 %endif
+%if %{__HAS_PG19}
+%{__rm} -rf ../PG19
+%{__cp} -dpR . ../PG19
+%endif
 
 %build
-%if %{__HAS_PG15}
-pushd ../PG15
-%{__make} -C src -j 12 %{__make_options_15}
-%{__make} -C arrow-tools -j 6 %{__make_options_15} pg2arrow
-%{__make} -C arrow-tools -j 6 %{__make_options_15} arrow2csv
-%{__make} -C arrow-tools -j 6 %{__make_options_15} tsv2arrow
-popd
-%endif
-
-%if %{__HAS_PG16}
-pushd ../PG16
-%{__make} -C src -j 12 %{__make_options_16}
-%{__make} -C arrow-tools -j 6 %{__make_options_16} pg2arrow
-%{__make} -C arrow-tools -j 6 %{__make_options_16} arrow2csv
-%{__make} -C arrow-tools -j 6 %{__make_options_15} tsv2arrow
-popd
-%endif
-
 %if %{__HAS_PG17}
 pushd ../PG17
 %{__make} -C src -j 12 %{__make_options_17}
 %{__make} -C arrow-tools -j 6 %{__make_options_17} pg2arrow
 %{__make} -C arrow-tools -j 6 %{__make_options_17} arrow2csv
-%{__make} -C arrow-tools -j 6 %{__make_options_15} tsv2arrow
+%{__make} -C arrow-tools -j 6 %{__make_options_17} tsv2arrow
 popd
 %endif
 
@@ -211,32 +156,21 @@ pushd ../PG18
 %{__make} -C src -j 12 %{__make_options_18}
 %{__make} -C arrow-tools -j 6 %{__make_options_18} pg2arrow
 %{__make} -C arrow-tools -j 6 %{__make_options_18} arrow2csv
-%{__make} -C arrow-tools -j 6 %{__make_options_15} tsv2arrow
+%{__make} -C arrow-tools -j 6 %{__make_options_18} tsv2arrow
+popd
+%endif
+
+%if %{__HAS_PG19}
+pushd ../PG19
+%{__make} -C src -j 12 %{__make_options_19}
+%{__make} -C arrow-tools -j 6 %{__make_options_19} pg2arrow
+%{__make} -C arrow-tools -j 6 %{__make_options_19} arrow2csv
+%{__make} -C arrow-tools -j 6 %{__make_options_19} tsv2arrow
 popd
 %endif
 
 %install
 rm -rf %{buildroot}
-
-%if %{__HAS_PG15}
-pushd ../PG15
-%{__make} -C src         %{__make_options_15} CUDA_PATH=%{__cuda_path} install
-%{__make} -C arrow-tools %{__make_options_15} install-pg2arrow
-%{__make} -C arrow-tools %{__make_options_15} install-arrow2csv
-%{__make} -C arrow-tools %{__make_options_15} install-tsv2arrow
-%{__install} -Dpm 644 %{SOURCE1} %{buildroot}/%{__systemd_conf_15}
-popd
-%endif
-
-%if %{__HAS_PG16}
-pushd ../PG16
-%{__make} -C src         %{__make_options_16} CUDA_PATH=%{__cuda_path} install
-%{__make} -C arrow-tools %{__make_options_16} install-pg2arrow
-%{__make} -C arrow-tools %{__make_options_16} install-arrow2csv
-%{__make} -C arrow-tools %{__make_options_16} install-tsv2arrow
-%{__install} -Dpm 644 %{SOURCE1} %{buildroot}/%{__systemd_conf_16}
-popd
-%endif
 
 %if %{__HAS_PG17}
 pushd ../PG17
@@ -258,40 +192,18 @@ pushd ../PG18
 popd
 %endif
 
+%if %{__HAS_PG19}
+pushd ../PG19
+%{__make} -C src         %{__make_options_19} CUDA_PATH=%{__cuda_path} install
+%{__make} -C arrow-tools %{__make_options_19} install-pg2arrow
+%{__make} -C arrow-tools %{__make_options_19} install-arrow2csv
+%{__make} -C arrow-tools %{__make_options_19} install-tsv2arrow
+%{__install} -Dpm 644 %{SOURCE1} %{buildroot}/%{__systemd_conf_19}
+popd
+%endif
+
 %clean
 rm -rf %{buildroot}
-
-%if %{__HAS_PG15}
-%post PG15
-if [ "$1" -eq 1 ]; then
-    /usr/sbin/update-alternatives --install /usr/bin/pg2arrow   pgsql-pg2arrow   %{__pkgbindir_15}/pg2arrow   1500 || exit 0
-    /usr/sbin/update-alternatives --install /usr/bin/arrow2csv  pgsql-arrow2csv  %{__pkgbindir_15}/arrow2csv  1500 || exit 0
-    /usr/sbin/update-alternatives --install /usr/bin/tsv2arrow  pgsql-tsv2arrow  %{__pkgbindir_15}/tsv2arrow  1500 || exit 0
-fi
-
-%postun PG15
-if [ "$1" -eq 0 ]; then
-    /usr/sbin/update-alternatives --remove pgsql-pg2arrow   %{__pkgbindir_15}/pg2arrow   || exit 0
-    /usr/sbin/update-alternatives --remove pgsql-arrow2csv  %{__pkgbindir_15}/arrow2csv  || exit 0
-    /usr/sbin/update-alternatives --remove pgsql-tsv2arrow  %{__pkgbindir_15}/tsv2arrow  || exit 0
-fi
-%endif
-
-%if %{__HAS_PG16}
-%post PG16
-if [ "$1" -eq 1 ]; then
-    /usr/sbin/update-alternatives --install /usr/bin/pg2arrow   pgsql-pg2arrow   %{__pkgbindir_16}/pg2arrow   1600 || exit 0
-    /usr/sbin/update-alternatives --install /usr/bin/arrow2csv  pgsql-arrow2csv  %{__pkgbindir_16}/arrow2csv  1600 || exit 0
-    /usr/sbin/update-alternatives --install /usr/bin/tsv2arrow  pgsql-tsv2arrow  %{__pkgbindir_16}/tsv2arrow  1600 || exit 0
-fi
-
-%postun PG16
-if [ "$1" -eq 0 ]; then
-    /usr/sbin/update-alternatives --remove pgsql-pg2arrow   %{__pkgbindir_16}/pg2arrow   || exit 0
-    /usr/sbin/update-alternatives --remove pgsql-arrow2csv  %{__pkgbindir_16}/arrow2csv  || exit 0
-    /usr/sbin/update-alternatives --remove pgsql-tsv2arrow  %{__pkgbindir_16}/tsv2arrow  || exit 0
-fi
-%endif
 
 %if %{__HAS_PG17}
 %post PG17
@@ -323,33 +235,25 @@ if [ "$1" -eq 0 ]; then
 fi
 %endif
 
+%if %{__HAS_PG19}
+%post PG19
+if [ "$1" -eq 1 ]; then
+    /usr/sbin/update-alternatives --install /usr/bin/pg2arrow   pgsql-pg2arrow   %{__pkgbindir_19}/pg2arrow   1900 || exit 0
+    /usr/sbin/update-alternatives --install /usr/bin/arrow2csv  pgsql-arrow2csv  %{__pkgbindir_19}/arrow2csv  1900 || exit 0
+    /usr/sbin/update-alternatives --install /usr/bin/tsv2arrow  pgsql-tsv2arrow  %{__pkgbindir_19}/tsv2arrow  1900 || exit 0
+fi
+%postun PG19
+if [ "$1" -eq 0 ]; then
+    /usr/sbin/update-alternatives --remove pgsql-pg2arrow   %{__pkgbindir_19}/pg2arrow   || exit 0
+    /usr/sbin/update-alternatives --remove pgsql-arrow2csv  %{__pkgbindir_19}/arrow2csv  || exit 0
+    /usr/sbin/update-alternatives --remove pgsql-tsv2arrow  %{__pkgbindir_19}/tsv2arrow  || exit 0
+fi
+%endif
+
+
 %files
 %defattr(-,root,root,-)
 %doc LICENSE README.md
-
-%if %{__HAS_PG15}
-%files PG15
-%{__pkglibdir_15}/pg_strom.so
-%{__pkgbindir_15}/pg2arrow
-%{__pkgbindir_15}/arrow2csv
-%{__pkgbindir_15}/tsv2arrow
-%{__pkgsharedir_15}/extension/pg_strom.control
-%{__pkgsharedir_15}/pg_strom/*
-%{__systemd_conf_15}
-%{__pkglibdir_15}/bitcode/pg_strom*
-%endif
-
-%if %{__HAS_PG16}
-%files PG16
-%{__pkglibdir_16}/pg_strom.so
-%{__pkgbindir_16}/pg2arrow
-%{__pkgbindir_16}/arrow2csv
-%{__pkgbindir_16}/tsv2arrow
-%{__pkgsharedir_16}/extension/pg_strom.control
-%{__pkgsharedir_16}/pg_strom/*
-%{__systemd_conf_16}
-%{__pkglibdir_16}/bitcode/pg_strom*
-%endif
 
 %if %{__HAS_PG17}
 %files PG17
@@ -375,7 +279,29 @@ fi
 %{__pkglibdir_18}/bitcode/pg_strom*
 %endif
 
+%if %{__HAS_PG19}
+%files PG19
+%{__pkglibdir_19}/pg_strom.so
+%{__pkgbindir_19}/pg2arrow
+%{__pkgbindir_19}/arrow2csv
+%{__pkgbindir_19}/tsv2arrow
+%{__pkgsharedir_19}/extension/pg_strom.control
+%{__pkgsharedir_19}/pg_strom/*
+%{__systemd_conf_19}
+%{__pkglibdir_19}/bitcode/pg_strom*
+%endif
+
 %changelog
+* Wed Dec 16 2026 KaiGai Kohei <kaigai@heterodb.com> - 6.2-1
+- Improved Apache Parquet metadata prefetch and caching
+- Add support of Parquet Cache mechanism
+- Re-design of entire GPU-Cache
+- Re-design of asynchronous partition-wise Join/GroupBy
+- Re-design of vcf2arrow and fluentd plugins using libarrow/libparquet
+- Add supports for PostgreSQL v19
+- Remove support of PostGIS and DPU support
+- various bug fixes
+
 * Fri Oct 31 2025 KaiGai Kohei <kaigai@heterodb.com> - 6.1-1
 - Add support of Apache Paqeut file format in arrow_fdw
 - pg2arrow was refactored using libarrow/libparquet
