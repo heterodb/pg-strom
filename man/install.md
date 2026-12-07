@@ -231,6 +231,22 @@ EOF
 # shutdown -r now
 ```
 
+@ja{
+!!! Tip
+    `dracut -f`は、現在動作中のLinux kernelのブートイメージのみを再生成します。
+    `dnf update`等で新しいLinux kernelをインストールした直後で、再起動後に新しいカーネルで起動する場合は、
+    以下のように`--regenerate-all`オプションを付けて、インストール済みの全てのカーネルのブートイメージを再生成してください。
+}
+@en{
+!!! Tip
+    `dracut -f` regenerates only the boot image of the currently running Linux kernel.
+    If you have just installed a newer Linux kernel (e.g., by `dnf update`) and the system will boot with it after the restart,
+    add the `--regenerate-all` option as follows, to regenerate the boot images of all the installed kernels.
+}
+```
+# dracut -f --regenerate-all
+```
+
 @ja:### 追加リポジトリの有効化
 @en:### Enables extra repositories
 
@@ -333,11 +349,15 @@ The official installation instructions for the DOCA (OFED) module can be found [
 
 @ja{
 以下のようにDOCAのリポジトリ定義を追加します。
-RHEL8/9系列の場合、`${releasever_major}`および`${releasever_minor}`マクロが使用できないため、OSのバージョンを直接記入します。
+RHEL10の場合、x86_64向けのパッケージはマイナーバージョンを含まない`rhel10`ディレクトリで配布されているため、`${releasever_major}`マクロを使用します。
+（`rhel10.2`などマイナーバージョン付きのディレクトリはDPU(arm64)向けのみで、`${releasever_minor}`を付加するとリポジトリが見つからずエラーになります。）
+RHEL8/9系列の場合、`${releasever_major}`マクロが使用できないため、OSのバージョンを直接記入します。
 }
 @en{
 Add the DOCA repository definition as follows.
-For RHEL 8/9 series, the `${releasever_major}` and `${releasever_minor}` macros are not defined, so write the OS version directly.
+For RHEL10, x86_64 packages are distributed under the `rhel10` directory without minor version, so use the `${releasever_major}` macro.
+(Directories with minor version such as `rhel10.2` are only for DPU (arm64); if you append `${releasever_minor}`, the repository will not be found.)
+For RHEL 8/9 series, the `${releasever_major}` macro is not defined, so write the OS version directly.
 }
 @ja:RHEL10の場合の設定例
 @en:Example configuration for RHEL10
@@ -345,7 +365,7 @@ For RHEL 8/9 series, the `${releasever_major}` and `${releasever_minor}` macros 
 # cat > /etc/yum.repos.d/doca.repo <<EOF
 [doca]
 name=DOCA Online Repo
-baseurl=https://linux.mellanox.com/public/repo/doca/latest/rhel\${releasever_major}.\${releasever_minor}/\${basearch}/
+baseurl=https://linux.mellanox.com/public/repo/doca/latest/rhel\${releasever_major}/\${basearch}/
 enabled=1
 gpgcheck=0
 EOF
@@ -389,6 +409,18 @@ NVIDIAから配布されているDOCA(OFED)パッケージにもnvmeドライバ
 そのため、このままではGPU-Direct SQLを実行できないため、ドライバの再コンパイルを行います。
 手順はスクリプト化されており、以下のように`/opt/mellanox/doca/tools/doca-kernel-support`を
 実行します。
+
+!!! Note
+    RHEL10向けのDOCAパッケージでは、`doca-ofed`をインストールした時点でカーネルモジュールがDKMS(`mlnx-ofa_kernel-dkms`など)
+    によってビルドされますが、これも`--with-gds`オプションなしでビルドされたものであり、`nvme`ドライバも置き換わりません。
+    したがって、RHEL10でも以下の手順は必要です。（`doca-kernel-support`でビルドしたモジュールの方が優先して使用されます）
+
+!!! Tips
+    `doca-kernel-support`がビルドしたカーネルモジュールは署名されていません。
+    ビルドログに`SSL error ... No such file or directory`というメッセージが出力されますが、これは署名鍵が存在しないためで、
+    UEFI Secure Bootが無効であれば問題ありません。Secure Bootが有効なシステムでは、これらのモジュールをロードする事ができません。
+
+    また、ここでビルドしたモジュールは特定のカーネルバージョン専用です。カーネルを更新した場合は、本節の手順を再度実行してください。
 }
 @en{
 Although the DOCA (OFED) package distributed by NVIDIA includes the NVMe driver,
@@ -396,6 +428,18 @@ this driver is not built with the `--with-gds` option, which is necessary to ena
 
 So, we need to recompiler the driver to turn on GPU-Direct SQL.
 The procedure is fully scripted and can be executed as follows: `/opt/mellanox/doca/tools/doca-kernel-support`.
+
+!!! Note
+    With the DOCA packages for RHEL10, kernel modules are built by DKMS (`mlnx-ofa_kernel-dkms` and so on) when `doca-ofed` is installed,
+    however, they are also built without the `--with-gds` option, and the `nvme` driver is not replaced.
+    So, the following steps are also required on RHEL10. (The modules built by `doca-kernel-support` take precedence.)
+
+!!! Tips
+    The kernel modules built by `doca-kernel-support` are not signed.
+    The build logs contain `SSL error ... No such file or directory` messages because no signing key exists; it is harmless
+    as long as UEFI Secure Boot is disabled. These modules cannot be loaded on systems with Secure Boot enabled.
+
+    The modules built here are specific to the kernel version. When you update the kernel, run the steps in this section again.
 }
 
 ```
@@ -530,20 +574,19 @@ You can download the installation package for CUDA Toolkit from NVIDIA DEVELOPER
 
 @ja{
 『rpm(network)』を選択すると、リポジトリを登録し、ネットワーク経由でパッケージをインストールするためのシェルコマンドが表示されます。ガイダンス通りにインストールを進めてください。
-以下の例は、RHEL10にCUDA Toolkit 13をインストールするものです。
+以下の例は、RHEL10にCUDA Toolkit 13.5をインストールするものです。
 }
 
 @en{
 Once you choose the "rpm(network)" option, it shows a few step-by-step shell commands to register the CUDA repository and install the packages.
 Run the installation according to the guidance.
-The example below shows the steps to install CUDA Toolkit 13 on RHEL10 environment.
+The example below shows the steps to install CUDA Toolkit 13.5 on RHEL10 environment.
 }
 
 ```
 # dnf config-manager --add-repo https://developer.download.nvidia.com/compute/cuda/repos/rhel10/x86_64/cuda-rhel10.repo
 # dnf clean all
-# dnf install cuda-toolkit-13-0
-# dnf install nvidia-gds-13-0
+# dnf install cuda-toolkit-13-5
 ```
 
 @ja{
@@ -557,6 +600,13 @@ Next to the installation of the CUDA Toolkit, two types of commands are introduc
 Please use the open source version of nvidia-driver here. Only the open source version supports the GPUDirect Storage feature, and PG-Strom's GPU-Direct SQL utilizes this feature.
 }
 
+```
+-- For RHEL9
+# dnf module install nvidia-driver:open-dkms
+-- For RHEL10
+# dnf install nvidia-open
+```
+
 @ja{
 続いて、GPU-Direct Storage(GDS)を利用するためのドライバモジュール<code>nvidia-gds</code>をインストールします。
 パッケージ名に続いてCUDA Toolkitのバージョンと同一のバージョン名を指定してください。
@@ -567,11 +617,29 @@ Please specify the same version name as the CUDA Toolkit version after the packa
 }
 
 ```
--- For RHEL9
-# dnf module install nvidia-driver:open-dkms
--- For RHEL10
-# dnf install nvidia-open
+# dnf install nvidia-gds-13-5
 ```
+
+@ja{
+!!! Tips
+    **RHEL10でのnvidia-openパッケージについて**
+
+    RHEL10では、`nvidia-gds`パッケージの依存関係として、オープンソース版ドライバのカーネルモジュール（`kmod-nvidia-open-dkms`）や
+    `nvidia-smi`コマンドを含むCUDAドライバ（`nvidia-driver-cuda`）、GPUDirect Storage用の`nvidia-fs`モジュールがインストールされます。
+    そのため、`nvidia-open`パッケージのインストールは省略する事ができます。
+    `nvidia-open`パッケージは`nvidia-settings`などのGUIツールを含み、GTKやGStreamerなど100個以上の依存パッケージをインストールするため、
+    デスクトップ環境を使用しないサーバでは省略しても構いません。
+}
+@en{
+!!! Tips
+    **About nvidia-open package on RHEL10**
+
+    On RHEL10, `nvidia-gds` package installs the kernel module of the open source driver (`kmod-nvidia-open-dkms`),
+    the CUDA driver including `nvidia-smi` command (`nvidia-driver-cuda`), and the `nvidia-fs` module for GPUDirect Storage, as its dependencies.
+    So, you can omit the installation of `nvidia-open` package.
+    `nvidia-open` package contains GUI tools like `nvidia-settings`, and installs more than 100 dependent packages such as GTK or GStreamer,
+    so you can skip it on servers without desktop environment.
+}
 
 @ja{
 正常にインストールが完了すると、`/usr/local/cuda`配下にCUDA Toolkitが導入されています。
@@ -583,11 +651,9 @@ Once installation completed successfully, CUDA Toolkit is deployed at `/usr/loca
 
 ```
 # ls /usr/local/cuda/
-bin                             extras   man               share
-compute-sanitizer               gds      nsightee_plugins  src
-CUDA_Toolkit_Release_Notes.txt  include  nvml              targets
-DOCS                            lib64    nvvm              tools
-EULA.txt                        LICENSE  README            version.json
+bin                compute-sanitizer  EULA.txt  extras   gds     include
+lib64              man                nvml      nvvm     share   src
+targets            version.json
 ```
 
 @ja{
@@ -600,16 +666,16 @@ Once installation gets completed, ensure the system recognizes the GPU devices c
 
 ```
 # nvidia-smi
-Tue Oct 28 14:22:43 2025
+Sat Dec  5 23:10:54 2026
 +-----------------------------------------------------------------------------------------+
-| NVIDIA-SMI 580.95.05              Driver Version: 580.95.05      CUDA Version: 13.0     |
+| NVIDIA-SMI 620.70.10              KMD Version: 620.70.10     CUDA UMD Version: 13.5     |
 +-----------------------------------------+------------------------+----------------------+
 | GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
 | Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
 |                                         |                        |               MIG M. |
 |=========================================+========================+======================|
 |   0  NVIDIA H100 PCIe               Off |   00000000:42:00.0 Off |                    0 |
-| N/A   37C    P0             48W /  350W |       0MiB /  81559MiB |      0%      Default |
+| N/A   33C    P0             47W /  350W |       0MiB /  81559MiB |      0%      Default |
 |                                         |                        |             Disabled |
 +-----------------------------------------+------------------------+----------------------+
 
@@ -651,18 +717,20 @@ Tue Oct 28 14:22:43 2025
 @ja{
 上記の手順でCUDA Toolkitのインストールが完了すると、GPUDirect Storageが利用可能な状態となっているはずです。
 以下の通り、`gdscheck`ツールを用いてストレージデバイス毎のコンフィグを確認してください。
-（この例では、`nvme`だけでなく、`nvme-rdma`や`rpcrdma`カーネルモジュールもロードしているため、関連する機能が`Supported`となっています）
+`DRIVER CONFIGURATION`の各項目に`nvfs`と表示されているストレージは、`nvidia-fs`ドライバを介したGPUDirect Storageが利用可能です。`compat`のみの場合は、CPUのバウンスバッファを経由する互換モードでの動作となります。
+（この例では`nvme-rdma`カーネルモジュールをロードしていないため、`NVMeOF`は`compat`のみとなっています）
 }
 @en{
 After the installation of CUDA Toolkit according to the steps above, your system will become ready for the GPUDirect Storage.
 Run `gdscheck` tool to confirm the configuration for each storage devices, as follows.
-(Thie example loads not only `nvme`, but `nvme-rdma` and `rpcrdma` kernel modules also, therefore, it reports the related features as `Supported`)
+Storage types reported as `nvfs` in the `DRIVER CONFIGURATION` can use GPUDirect Storage via the `nvidia-fs` driver. If only `compat` is reported, it works in the compatibility mode via CPU bounce buffers.
+(This example does not load the `nvme-rdma` kernel module, therefore, `NVMeOF` is reported as `compat` only)
 }
 
 ```
 # /usr/local/cuda/gds/tools/gdscheck -p
- GDS release version: 1.15.1.6
- nvidia_fs version:  2.26 libcufile version: 2.12
+ GDS release version: 1.20.0.107
+ nvidia_fs version:  2.31 nvidia_fs minimum version: 2.12
  Platform: x86_64
  ============
  ENVIRONMENT:
@@ -670,23 +738,26 @@ Run `gdscheck` tool to confirm the configuration for each storage devices, as fo
  =====================
  DRIVER CONFIGURATION:
  =====================
- NVMe P2PDMA        : Unsupported
- NVMe               : Supported
- NVMeOF             : Unsupported
- SCSI               : Unsupported
- ScaleFlux CSD      : Unsupported
- NVMesh             : Unsupported
- DDN EXAScaler      : Unsupported
- IBM Spectrum Scale : Unsupported
- NFS                : Supported
- BeeGFS             : Unsupported
- ScaTeFS            : Unsupported
- WekaFS             : Unsupported
+ NVMe               : nvfs, compat
+ NVMeOF             : compat
+ SCSI               : compat
+ ScaleFlux CSD      : compat
+ NVMesh             : compat
+ DDN EXAScaler      : compat
+ IBM Spectrum Scale : compat
+ NFS                : compat
+ BeeGFS             : compat
+ ScaTeFS            : compat
+ VIRTIOFS           : compat
+ PanFS              : compat
+ WekaFS             : compat
  Userspace RDMA     : Unsupported
- --Mellanox PeerDirect : Disabled
- --rdma library        : Not Loaded (libcufile_rdma.so)
- --rdma devices        : Not configured
- --rdma_device_status  : Up: 0 Down: 0
+ --Mellanox PeerDirect       : Disabled
+ --rdma library              : Not Loaded (libcufile_rdma.so)
+ --rdma devices              : Not configured
+ --rdma_multipath            : Disabled 
+ --rdma_health_monitor       : Not initialized
+ --rdma_dev_addr_list_status : Up: 0 Down: 0
  =====================
  CUFILE CONFIGURATION:
  =====================
@@ -699,23 +770,50 @@ Run `gdscheck` tool to confirm the configuration for each storage devices, as fo
  properties.max_batch_io_size : 128
  properties.max_batch_io_timeout_msecs : 5
  properties.max_direct_io_size_kb : 16384
- properties.max_device_cache_size_kb : 131072
- properties.per_buffer_cache_size_kb : 1024
+ properties.max_device_cache_size_kb : 393216
+ properties.per_buffer_cache_size_kb : 16384
  properties.max_device_pinned_mem_size_kb : 33554432
- properties.posix_pool_slab_size_kb : 4 1024 16384
- properties.posix_pool_slab_count : 128 64 64
+ properties.posix_pool_slab_size_kb : 4 1024 16384 
+ properties.posix_pool_slab_count : 128 64 64 
+ properties.gpu_bounce_buffer_slab_size_kb : 1024 8192 16384 65536 
+ properties.gpu_bounce_buffer_slab_count : 128 8 4 2 
  properties.rdma_peer_affinity_policy : RoundRobin
  properties.rdma_dynamic_routing : 0
+ properties.rdma_multipath_enabled : false
+ properties.rdma_max_backup_devices : 2
+ properties.rdma_io_retry_count : 3
+ properties.rdma_io_retry_delay_ms : 100
+ properties.rdma_failback_enabled : true
+ properties.rdma_failback_delay_ms : 100
+ properties.rdma_health_check_interval_ms : 100
+ properties.rdma_async_event_monitoring : true
+ properties.rdma_unhealthy_threshold : 3
  fs.generic.posix_unaligned_writes : false
  fs.lustre.posix_gds_min_kb: 0
+ fs.lustre.use_pci_p2pdma : false
+ properties.vanilla_posix_io_mode : false
+ properties.gds_fallback_io : false
  fs.beegfs.posix_gds_min_kb: 0
+ fs.beegfs.use_pci_p2pdma : false
  fs.scatefs.posix_gds_min_kb: 0
+ fs.scatefs.use_pci_p2pdma : false
  fs.weka.rdma_write_support: false
- fs.gpfs.gds_write_support: false
+ fs.nfs.use_pci_p2pdma : false
+ fs.gpfs.gds_write_support: true
  fs.gpfs.gds_async_support: true
- profile.nvtx : false
+ fs.gpfs.use_pci_p2pdma : false
+ fs.virtiofs.use_pci_p2pdma : false
+ fs.panfs.use_pci_p2pdma : false
  profile.cufile_stats : 0
  miscellaneous.api_check_aggressive : false
+ sparse.p2p_compat_enable : true
+ sparse.min_p2pdma_threshold_kb : 16
+ miscellaneous.enable_static_routing : false
+ miscellaneous.static_routing_filepath : /etc/cufile-static-topology.json
+ miscellaneous.enable_static_config : false
+ miscellaneous.static_config_filepath : /etc/cufile-static-config.json
+ properties.allow_rdma_token_reset : false
+ miscellaneous.rdma_token_reset_timeout_secs : 30
  execution.max_io_threads : 4
  execution.max_io_queue_depth : 128
  execution.parallel_io : true
@@ -723,6 +821,11 @@ Run `gdscheck` tool to confirm the configuration for each storage devices, as fo
  execution.max_request_parallelism : 4
  properties.force_odirect_mode : false
  properties.prefer_iouring : false
+ block.raid.use_pci_p2pdma : false
+ block.raid1.use_pci_p2pdma : false
+ block.raid10.use_pci_p2pdma : false
+ block.nvme.use_pci_p2pdma : false
+ block.nvmeof.use_pci_p2pdma : false
  =========
  GPU INFO:
  =========
@@ -732,8 +835,8 @@ Run `gdscheck` tool to confirm the configuration for each storage devices, as fo
  ==============
  IOMMU: disabled
  Nvidia Driver Info Status: Supported(Nvidia Open Driver Installed)
- Cuda Driver Version Installed:  13000
- Platform: AS -2015CS-TNR, Arch: x86_64(Linux 6.12.0-55.41.1.el10_0.x86_64)
+ Cuda Driver Version Installed:  13050
+ Platform: AS -2015CS-TNR, Arch: x86_64(Linux 6.12.0-264.22.1.el10_3.x86_64)
  Platform verification succeeded
 ```
 
@@ -745,7 +848,7 @@ Run `gdscheck` tool to confirm the configuration for each storage devices, as fo
     以下の一行を`/lib/udev/rules.d/63-md-raid-arrays.rules` 設定に追加する必要があります。
     
     ```
-    IMPORT{​program}="/usr/sbin/mdadm --detail --export $devnode"
+    IMPORT{program}="/usr/sbin/mdadm --detail --export $devnode"
     ```
     
     その後、設定を反映させるためにシステムを再起動してください。
@@ -760,7 +863,7 @@ Run `gdscheck` tool to confirm the configuration for each storage devices, as fo
     the following line must be added to the `/lib/udev/rules.d/63-md-raid-arrays.rules` configuration file.
     
     ```
-    IMPORT{​program}="/usr/sbin/mdadm --detail --export $devnode"
+    IMPORT{program}="/usr/sbin/mdadm --detail --export $devnode"
     ```
     
     Then reboot the system to ensure the new configuration.
@@ -966,9 +1069,9 @@ The startup log messages of PostgreSQL dumps the license information, and it tel
 
 ```
     :
- LOG:  HeteroDB Extra module loaded [api_version=20231105,cufile=on,nvme_strom=off,githash=9ca2fe4d2fbb795ad2d741dcfcb9f2fe499a5bdf]
- LOG:  HeteroDB License: { "version" : 2, "serial_nr" : "HDB-TRIAL", "issued_at" : "2022-11-19", "expired_at" : "2099-12-31", "nr_gpus" : 1, "gpus" : [ { "uuid" : "GPU-13943bfd-5b30-38f5-0473-78979c134606" } ]}
- LOG:  PG-Strom version 5.0.1 built for PostgreSQL 15 (githash: 972441dbafed6679af86af40bc8613be2d73c4fd)
+ LOG:  HeteroDB Extra module loaded [api_version=20250316,cufile=on,nvme_strom=off,nvidia-fs=on,githash=9ab855a77575cfc2ee5627a42577a51e7bb6b7d6]
+ LOG:  HeteroDB License: { "version" : 2, "serial_nr" : "HDB-TRIAL", "issued_at" : "2026-12-06", "expired_at" : "2039-12-31", "nr_gpus" : 1, "gpus" : [ { "uuid" : "GPU-156b86ad-864c-d97d-4729-5c3405d88e76" } ]}
+ LOG:  PG-Strom version 6.2.0 built for PostgreSQL 18 (githash: 0ce4797e3f8702c87ce813282562990da8b9ad39::local_changes)
     :
 ```
 
@@ -1078,7 +1181,7 @@ $ sudo dnf install -y parquet-devel
 本節ではPG-Stromのインストール方法について説明します。
 推奨はRPMによるインストールですが、開発者向けにソースコードからのビルド方法についても紹介します。
 }
-@{
+@en{
 This section introduces the steps to install PG-Strom.
 We recommend RPM installation, however, also mention about the steps to build PG-Strom from the source code.
 }
@@ -1263,16 +1366,18 @@ GPU Direct SQL especially tries to open many files simultaneously, so resource l
 Also, we recommend not to limit core file size to generate core dump of PostgreSQL certainly on system crash.
 }
 @ja{
-PostgreSQLをsystemd経由で起動する場合、リソース制限に関する設定は`/etc/systemd/system/postgresql-XX.service.d/pg_strom.conf`に記述します。
+PostgreSQLをsystemd経由で起動する場合、リソース制限に関する設定はsystemdのドロップイン設定ファイルに記述します。
 
-RPMによるインストールの場合、デフォルトで以下の内容が設定されます。
+RPMによるインストールの場合、`/usr/lib/systemd/system/postgresql-XX.service.d/pg_strom.conf`に以下の内容が設定されます。
+この設定を変更する場合は、パッケージの更新で上書きされないよう、`/etc/systemd/system/postgresql-XX.service.d/`ディレクトリに同名のファイルを作成して編集してください。（`/etc`配下の同名ファイルが優先されます）
 
 環境変数 `CUDA_ENABLE_COREDUMP_ON_EXCEPTION` に関する設定がコメントアウトされています。これは開発者向けのオプションで、これを有効にして起動すると、GPU側でエラーが発生した場合にGPUのコアダンプを生成させる事ができます。詳しくは[CUDA-GDB:GPU core dump support](https://docs.nvidia.com/cuda/cuda-gdb/index.html#gpu-coredump)をご覧ください。
 }
 @en{
-If PostgreSQL service is launched by systemd, you can put the configurations of resource limit at `/etc/systemd/system/postgresql-XX.service.d/pg_strom.conf`.
+If PostgreSQL service is launched by systemd, you can put the configurations of resource limit on the drop-in configuration file of systemd.
 
-RPM installation setups the configuration below by the default.
+RPM installation setups the configuration below at `/usr/lib/systemd/system/postgresql-XX.service.d/pg_strom.conf`.
+If you want to modify the configuration, create a file with the same name under the `/etc/systemd/system/postgresql-XX.service.d/` directory and edit it, so as not to be overwritten by package updates. (The file with the same name under `/etc` takes precedence.)
 
 It comments out configuration to the environment variable `CUDA_ENABLE_COREDUMP_ON_EXCEPTION`. This is a developer option that enables to generate GPU's core dump on any CUDA/GPU level errors, if enabled. See [CUDA-GDB:GPU core dump support](https://docs.nvidia.com/cuda/cuda-gdb/index.html#gpu-coredump) for more details.
 }
@@ -1290,40 +1395,35 @@ LimitCORE=infinity
 PostgreSQLを起動します。
 
 正常にセットアップが完了していれば、ログにPG-StromがGPUを認識した事を示すメッセージが記録されているはずです。
-以下の例では、NVIDIA A100 (PCIE版; 40GB) を認識しており、また、NVME-SSDごとに近傍のGPUがどちらであるのか出力されています。
+以下の例では、NVIDIA H100 (PCIE版; 80GB) を認識しており、また、NVME-SSDやネットワークカードごとに近傍のGPUがどれであるのか出力されています。
 }
 @en{
 Start PostgreSQL service.
 
 If PG-Strom is set up appropriately, it writes out log message which shows PG-Strom recognized GPU devices.
-The example below recognized two NVIDIA A100 (PCIE; 40GB), and displays the closest GPU identifier foe each NVME-SSD drive.
+The example below recognized an NVIDIA H100 (PCIE; 80GB), and displays the closest GPU identifier for each NVME-SSD drive and network card.
 }
 
 ```
 # systemctl start postgresql-18
 # journalctl -u postgresql-18
-# journalctl -u postgresql-18
-Oct 28 16:17:16 saba.heterodb.in systemd[1]: Starting postgresql-18.service - PostgreSQL 18 database server...
-Oct 28 16:17:16 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:16.574 JST [4325] LOG:  HeteroDB Extra module loaded [api_version=20250316,cufile=on,nvme_strom=off,nvidia-fs=on,githash=d5044aceca80aecee04c7c1a662c066122986291]
-Oct 28 16:17:16 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:16.574 JST [4325] LOG:  HeteroDB License: { "version" : 2, "serial_nr" : "HDB-TRIAL", "issued_at" : "2025-10-28", "expired_at" : "2099-12-31", "nr_gpus" : 1, "gpus" : [ { "uuid" : "GPU-156b86ad-864c-d97d-4729-5c3405d8...
-Oct 28 16:17:16 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:16.574 JST [4325] LOG:  PG-Strom version 6.1.0.el9 built for PostgreSQL 18 (githash: )
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.011 JST [4325] LOG:  PG-Strom binary built for CUDA 12.9 (CUDA runtime 13.0)
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.011 JST [4325] LOG:  PG-Strom: GPU0 NVIDIA H100 PCIe (114 SMs; 1755MHz, L2 51200kB), RAM 79.18GB (5120bits, 1.52GHz), CC 9.0
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:42:00:0] GPU0 (NVIDIA H100 PCIe; GPU-156b86ad-864c-d97d-4729-5c3405d88e76)
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:09:00:0] nvme8 (SAMSUNG MZ1LB960HAJQ-00007) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:c5:00:0] nvme2 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:88:00:0] nvme4 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:c3:00:0] nvme1 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:c7:00:0] nvme6 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:c1:00:0] nvme0 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.012 JST [4325] LOG:  [0000:41:00:0] mlx5_0 (MT4125) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.013 JST [4325] LOG:  [0000:82:00:0] nvme3 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.013 JST [4325] LOG:  [0000:01:00:0] nvme5 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.013 JST [4325] LOG:  [0000:41:00:1] mlx5_1 (MT4125) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.013 JST [4325] LOG:  [0000:84:00:0] nvme7 (INTEL SSDPF2KX038TZ) --> GPU0 [dist=130]
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.142 JST [4325] LOG:  redirecting log output to logging collector process
-Oct 28 16:17:17 saba.heterodb.in postgres[4325]: 2025-10-28 16:17:17.142 JST [4325] HINT:  Future log output will appear in directory "log".
-Oct 28 16:17:17 saba.heterodb.in systemd[1]: Started postgresql-18.service - PostgreSQL 18 database server.
+Dec 07 05:24:17 saba.heterodb.in systemd[1]: Starting postgresql-18.service - PostgreSQL 18 database server...
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.009 JST [151509] LOG:  HeteroDB Extra module loaded [api_version=20250316,cufile=on,nvme_strom=off,nvidia-fs=on,githash=9ab855a77575cfc2ee5627a42577a51e7bb6b7d6]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.009 JST [151509] LOG:  HeteroDB License: { "version" : 2, "serial_nr" : "HDB-TRIAL", "issued_at" : "2026-12-06", "expired_at" : "2039-12-31", "nr_gpus" : 1, "gpus" : [ { "uuid" : "GPU-156b86ad-864c-d97d-4729-5c3405d88e76" } ]}
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.009 JST [151509] LOG:  PG-Strom version 6.2.0 built for PostgreSQL 18 (githash: 0ce4797e3f8702c87ce813282562990da8b9ad39::local_changes)
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.303 JST [151509] LOG:  PG-Strom binary built for CUDA 13.5 (CUDA runtime 13.5)
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.303 JST [151509] LOG:  PG-Strom: GPU0 NVIDIA H100 PCIe (114 SMs; 1755MHz, L2 51200kB), RAM 79.19GB (5120bits, 1.52GHz), CC 9.0
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:42:00:0] GPU0 (NVIDIA H100 PCIe; GPU-156b86ad-864c-d97d-4729-5c3405d88e76)
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:09:00:0] nvme4 (SAMSUNG MZ1LB960HAJQ-00007) --> GPU0 [dist=130]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c3:00:0] nvme2 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c7:00:0] nvme3 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c5:00:0] nvme1 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:41:00:0] mlx5_0 (MT4125) --> GPU0 [dist=130]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c1:00:0] nvme0 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:41:00:1] mlx5_1 (MT4125) --> GPU0 [dist=130]
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.428 JST [151509] LOG:  redirecting log output to logging collector process
+Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.428 JST [151509] HINT:  Future log output will appear in directory "log".
+Dec 07 05:24:22 saba.heterodb.in systemd[1]: Started postgresql-18.service - PostgreSQL 18 database server.
 ```
 
 @ja:### PG-Stromエクステンションの作成
@@ -1348,7 +1448,7 @@ If you want PG-Strom is pre-configured on new database creation, you can create 
 
 ```
 $ psql -U postgres
-psql (16.3)
+psql (18.7)
 Type "help" for help.
 
 postgres=# CREATE EXTENSION pg_strom ;
