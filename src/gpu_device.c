@@ -406,7 +406,7 @@ pgstrom_collect_gpu_devices(void)
 			appendStringInfo(&buf, ")");
 			elog(LOG, "%s", buf.data);
 
-			if (CUDA_VERSION < dattrs->CUDA_DRIVER_VERSION)
+			if (CUDA_VERSION > dattrs->CUDA_DRIVER_VERSION)
 				elog(WARNING, "The CUDA version where this PG-Strom module binary was built for (%u.%u) is newer than the CUDA runtime version on this platform (%u.%u). It may lead unexpected behavior, and upgrade of CUDA toolkit is recommended.",
 					 (CUDA_VERSION / 1000),
 					 (CUDA_VERSION % 1000) / 10,
