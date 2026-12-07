@@ -78,9 +78,10 @@ struct GpuCacheDesc
 {
 	Oid			table_oid;
 	uint32_t	table_sig;
-	TransactionId xid;
+	TransactionId curr_xid;
 	/* --- above fields are hash key --- */
 	TransactionId top_xid;
+	SubTransactionId sub_xid;
 	gpumask_t	gpumask;
 	size_t		gpucache_sz;
 	GpuCacheSharedState *gc_sstate;
@@ -740,8 +741,6 @@ found:
 static GpuCacheDesc *
 lookupGpuCacheDescRaw(Oid table_oid,
 					  uint32_t table_sig,
-					  TransactionId top_xid,
-					  TransactionId xid,
 					  gpumask_t gpumask,
 					  size_t gpucache_sz)
 {
@@ -754,7 +753,7 @@ lookupGpuCacheDescRaw(Oid table_oid,
 		HASHCTL	hctl;
 
 		memset(&hctl, 0, sizeof(hctl));
-		hctl.keysize = offsetof(GpuCacheDesc, xid) + sizeof(TransactionId);
+		hctl.keysize = offsetof(GpuCacheDesc, curr_xid) + sizeof(TransactionId);
 		hctl.entrysize = offsetof(GpuCacheDesc, cuda_dindex[numGpuDevAttrs]);
 		hctl.hcxt = CacheMemoryContext;
 		gpucache_table_desc_htab = hash_create("GPU-Cache Descriptor",
@@ -767,14 +766,15 @@ lookupGpuCacheDescRaw(Oid table_oid,
 	memset(&hkey, 0, sizeof(hkey));
 	hkey.table_oid = table_oid;
 	hkey.table_sig = table_sig;
-	hkey.xid = xid;
+	hkey.curr_xid  = GetCurrentTransactionId();
 	entry = hash_search(gpucache_table_desc_htab,
 						&hkey,
 						HASH_ENTER,
 						&found);
 	if (!found)
 	{
-		entry->top_xid = top_xid;
+		entry->top_xid = GetTopTransactionId();
+		entry->sub_xid = GetCurrentSubTransactionId();
 		entry->gpumask = gpumask;
 		entry->gpucache_sz = gpucache_sz;
 		entry->gc_sstate = NULL;
@@ -815,8 +815,6 @@ lookupGpuCacheDesc(Relation relation)
 	if (table_sig != 0U)
 		gc_desc = lookupGpuCacheDescRaw(RelationGetRelid(relation),
 										table_sig,
-										GetTopTransactionId(),
-										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
 	return gc_desc;
@@ -1861,8 +1859,6 @@ __gpuCacheCallbackOnAlterTable(Oid table_oid)
 	{
 	    gc_desc = lookupGpuCacheDescRaw(table_oid,
 										old_signature,
-										GetTopTransactionId(),
-										GetCurrentTransactionId(),
 										old_gpumask,
 										old_gpucache_sz);
 		if (gc_desc)
@@ -1874,8 +1870,6 @@ __gpuCacheCallbackOnAlterTable(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										new_signature,
-										GetTopTransactionId(),
-										GetCurrentTransactionId(),
 										new_gpumask,
 										new_gpucache_sz);
 		if (gc_desc)
@@ -1965,8 +1959,6 @@ __gpuCacheOnDropRelation(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										table_sig,
-										GetTopTransactionId(),
-										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
 		if (gc_desc)
@@ -2004,8 +1996,6 @@ __gpuCacheOnDropTrigger(Oid trigger_oid)
 		{
 			gc_desc = lookupGpuCacheDescRaw(table_oid,
 											table_sig,
-											GetTopTransactionId(),
-											GetCurrentTransactionId(),
 											gpumask,
 											gpucache_sz);
 			if (gc_desc)
@@ -2057,8 +2047,6 @@ __gpuCacheTruncateLog(Oid table_oid)
 	{
 		gc_desc = lookupGpuCacheDescRaw(table_oid,
 										table_sig,
-										GetTopTransactionId(),
-										GetCurrentTransactionId(),
 										gpumask,
 										gpucache_sz);
 		if (gc_desc)
@@ -2153,9 +2141,6 @@ releaseGpuCacheDesc(GpuCacheDesc *gc_desc, bool normal_commit)
 		dlist_push_tail(&gpucache_shared_head->free_list, &gc_sstate->chain);
 		pthreadMutexUnlock(&gpucache_shared_head->hash_mutex);
 		pg_atomic_add_fetch_u64(&gpucache_shared_head->maintenance_seq, 1);
-
-		hash_search(gpucache_table_desc_htab,
-					gc_desc, HASH_REMOVE, NULL);
 	}
 	else
 	{
@@ -2184,6 +2169,7 @@ releaseGpuCacheDesc(GpuCacheDesc *gc_desc, bool normal_commit)
 			{
 				elog(WARNING, "Bug? unexpected PendingCtidItem tag '%c'",
 					 pci->tag);
+				assert(false);
 				continue;
 			}
 			xact.c.length = sizeof(GpuCacheLogXact);
@@ -2201,6 +2187,7 @@ releaseGpuCacheDesc(GpuCacheDesc *gc_desc, bool normal_commit)
 				gc_desc, HASH_REMOVE, NULL);
 }
 
+//#define GPUCACHE_DEBUG_MESSAGE 1
 /*
  * gpuCacheXactCallback
  */
@@ -2208,20 +2195,19 @@ static void
 gpuCacheXactCallback(XactEvent event, void *arg)
 {
 #ifdef GPUCACHE_DEBUG_MESSAGE
-	elog(INFO, "XactCallback: ev=%s xid=%u top-xid=%u",
+	elog(INFO, "XactCallback: ev=%s xid=%u",
 		 event == XACT_EVENT_COMMIT  ? "XACT_EVENT_COMMIT" :
 		 event == XACT_EVENT_ABORT   ? "XACT_EVENT_ABORT"  :
 		 event == XACT_EVENT_PREPARE ? "XACT_EVENT_PREPARE" :
 		 event == XACT_EVENT_PRE_COMMIT ? "XACT_EVENT_PRE_COMMIT" :
 		 event == XACT_EVENT_PRE_PREPARE ? "XACT_EVENT_PRE_PREPARE" : "????",
-		 GetCurrentTransactionIdIfAny(),
 		 GetTopTransactionIdIfAny());
 #endif
 	if (gpucache_table_desc_htab &&
 		hash_get_num_entries(gpucache_table_desc_htab) > 0 &&
 		(event == XACT_EVENT_COMMIT || event == XACT_EVENT_ABORT))
 	{
-		TransactionId   curr_xid = GetCurrentTransactionIdIfAny();
+		TransactionId	top_xid = GetTopTransactionIdIfAny();
 		HASH_SEQ_STATUS hseq;
 		GpuCacheDesc   *gc_desc;
 		bool            normal_commit = (event == XACT_EVENT_COMMIT);
@@ -2229,8 +2215,7 @@ gpuCacheXactCallback(XactEvent event, void *arg)
 		hash_seq_init(&hseq, gpucache_table_desc_htab);
 		while ((gc_desc = hash_seq_search(&hseq)) != NULL)
 		{
-			if (gc_desc->xid == curr_xid ||
-				gc_desc->top_xid == curr_xid)
+			if (gc_desc->top_xid == top_xid)
 				releaseGpuCacheDesc(gc_desc, normal_commit);
 		}
 	}
@@ -2245,19 +2230,21 @@ gpuCacheSubXactCallback(SubXactEvent event,
 						SubTransactionId parentSubid, void *arg)
 {
 #ifdef GPUCACHE_DEBUG_MESSAGE
-	elog(INFO, "SubXactCallback: ev=%s xid=%u top-xid=%u",
+	elog(INFO, "SubXactCallback: ev=%s xid=%u top-xid=%u mySubid=%u parentSubid=%u",
 		 event == SUBXACT_EVENT_START_SUB ? "SUBXACT_EVENT_START_SUB" :
 		 event == SUBXACT_EVENT_COMMIT_SUB ? "SUBXACT_EVENT_COMMIT_SUB" :
 		 event == SUBXACT_EVENT_ABORT_SUB ? "SUBXACT_EVENT_ABORT_SUB" :
 		 event == SUBXACT_EVENT_PRE_COMMIT_SUB ? "SUBXACT_EVENT_PRE_COMMIT_SUB" : "???",
 		 GetCurrentTransactionIdIfAny(),
-		 GetTopTransactionIdIfAny());
+		 GetTopTransactionIdIfAny(),
+		 mySubid, parentSubid);
 #endif
 	if (gpucache_table_desc_htab &&
 		hash_get_num_entries(gpucache_table_desc_htab) > 0 &&
-		event == SUBXACT_EVENT_ABORT_SUB)
+		(event == SUBXACT_EVENT_COMMIT_SUB ||
+		 event == SUBXACT_EVENT_ABORT_SUB))
 	{
-		TransactionId   curr_xid = GetCurrentTransactionIdIfAny();
+		TransactionId	top_xid = GetTopTransactionIdIfAny();
 		HASH_SEQ_STATUS hseq;
 		GpuCacheDesc   *gc_desc;
 
@@ -2273,8 +2260,14 @@ gpuCacheSubXactCallback(SubXactEvent event,
 			 * top-level transaction commits. We therefore defer finalizing or undoing
 			 * those changes until gpuCacheXactCallback() runs.
 			 */
-			if (gc_desc->xid == curr_xid)
-				releaseGpuCacheDesc(gc_desc, false);
+			if (gc_desc->top_xid == top_xid &&
+				gc_desc->sub_xid == mySubid)
+			{
+				if (event == SUBXACT_EVENT_COMMIT_SUB)
+					gc_desc->sub_xid = parentSubid;
+				else
+					releaseGpuCacheDesc(gc_desc, false);
+			}
 		}
 	}
 }
