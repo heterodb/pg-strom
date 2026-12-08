@@ -939,6 +939,7 @@ extern const char *cuStrError(CUresult rc);
 extern uint32_t	gpuClientGetTaskFlags(const gpuClient *gclient);
 extern const kern_session_info *gpuClientGetSessionInfo(const gpuClient *gclient);
 extern bool		gpuServiceGoingTerminate(void);
+extern uint64_t	pgstromAssignQueryPlanId(void);
 extern void		gpuservBgWorkerMain(Datum arg);
 extern void		pgstrom_init_gpu_service(void);
 

@@ -2192,8 +2192,7 @@ pgstromSharedStateInitDSM(CustomScanState *node,
 		}
 		pts->css.ss.ss_currentScanDesc = scan;
 	}
-	ps_state->query_plan_id = ((uint64_t)MyProcPid) << 32 |
-		(uint64_t)pts->css.ss.ps.plan->plan_node_id;
+	ps_state->query_plan_id = pgstromAssignQueryPlanId();
 	pthreadCondInitShared(&ps_state->preload_cond);
 	pthreadMutexInitShared(&ps_state->preload_mutex);
 	if (pts->num_inner_rels > 0)

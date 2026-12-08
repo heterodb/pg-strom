@@ -61,6 +61,10 @@ typedef struct
 #define MAX_ASYNC_TASKS_MASK	((1UL<<MAX_ASYNC_TASKS_BITS)-1)
 	pg_atomic_uint64	max_async_tasks;
 	/*
+	 * Source of query_plan_id; see pgstromAssignQueryPlanId()
+	 */
+	pg_atomic_uint64	query_plan_id_seq;
+	/*
 	 * A common debug counter infrastructure
 	 */
 #define MAX_DEBUG_PERF_COUNTER	12
@@ -6744,6 +6748,24 @@ pgstrom_startup_executor(void)
 	memset(gpuserv_shared_state, 0, sizeof(gpuServSharedState));
 	pg_atomic_init_u64(&gpuserv_shared_state->max_async_tasks,
 					   __pgstrom_max_async_tasks_dummy | (1UL<<MAX_ASYNC_TASKS_BITS));
+	pg_atomic_init_u64(&gpuserv_shared_state->query_plan_id_seq, 1);
+}
+
+/*
+ * pgstromAssignQueryPlanId
+ *
+ * It assigns a unique identifier number among all the backend process and
+ * SQL sessions. Because it identifies the gpuQueryBuffer when GPU-Join inner
+ * hash table is passed from the underlying GPU-Scan, this identifier number
+ * should not be duplicated, even if a PostgreSQL backend runs multiple SQL
+ * concurrently.
+ */
+uint64_t
+pgstromAssignQueryPlanId(void)
+{
+	if (!gpuserv_shared_state)
+		elog(ERROR, "GPU Service shared state is not initialized");
+	return pg_atomic_fetch_add_u64(&gpuserv_shared_state->query_plan_id_seq, 1);
 }
 
 /*
