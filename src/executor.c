@@ -893,7 +893,7 @@ pgstromTaskStateBeginScan(pgstromTaskState *pts)
 	uint32_t		curval, newval;
 
 	/* update the parallel_task_control */
-	Assert(conn != NULL);
+	assert(conn != NULL);
 	curval = pg_atomic_read_u32(&ps_state->parallel_task_control);
 	do {
 		if ((curval & 1) != 0)
@@ -914,7 +914,7 @@ pgstromTaskStateEndScan(pgstromTaskState *pts)
 	XpuConnection  *conn = pts->conn;
 	uint32_t		curval, newval;
 
-	Assert(conn != NULL);
+	assert(conn != NULL);
 	curval = pg_atomic_read_u32(&ps_state->parallel_task_control);
 	do {
 		Assert(curval >= 2);

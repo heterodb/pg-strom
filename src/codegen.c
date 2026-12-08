@@ -4813,7 +4813,7 @@ __xpucode_gisteval_cstring(StringInfo buf,
 	const codegen_kvar_defitem *kvdef;
 	const char	   *dname = devtype_get_name_by_opcode(kexp->exptype);
 
-	Assert(kexp->nr_args == 1 &&
+	assert(kexp->nr_args == 1 &&
 		   kexp->exptype == karg->exptype);
 
 	appendStringInfo(buf, "{GiSTEval(%s): gist_depth=%d",

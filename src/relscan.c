@@ -443,7 +443,7 @@ estimate_kern_data_store(TupleDesc tupdesc)
 			if (attr->attlen > 0)
 				extra_sz += MAXALIGN(attr->attlen);
 			else if (attr->attlen == -1)
-				extra_sz += MAXALIGN(VARSIZE_ANY(datum));
+				extra_sz += MAXALIGN(VARSIZE_ANY(DatumGetPointer(datum)));
 			else
 				elog(ERROR, "unexpected attlen=%d for type '%s' of '%s'",
 					 attr->attlen,
