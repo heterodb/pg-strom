@@ -558,9 +558,11 @@ lookupArrowMetadataCache(struct stat *stat_buf, bool has_exclusive)
 			/*
 			 * Is the metadata cache still valid?
 			 */
-			if (stat_buf->st_mtim.tv_sec < mc_block->stat_buf.st_mtim.tv_sec ||
-				(stat_buf->st_mtim.tv_sec == mc_block->stat_buf.st_mtim.tv_sec &&
-				 stat_buf->st_mtim.tv_nsec <= mc_block->stat_buf.st_mtim.tv_nsec))
+			if (stat_buf->st_mtim.tv_sec  == mc_block->stat_buf.st_mtim.tv_sec &&
+				stat_buf->st_mtim.tv_nsec == mc_block->stat_buf.st_mtim.tv_nsec &&
+				stat_buf->st_ctim.tv_sec  == mc_block->stat_buf.st_ctim.tv_sec &&
+				stat_buf->st_ctim.tv_nsec == mc_block->stat_buf.st_ctim.tv_nsec &&
+				stat_buf->st_size == mc_block->stat_buf.st_size)
 			{
 				/* ok, found */
 				SpinLockAcquire(&arrow_metadata_cache->lru_lock);

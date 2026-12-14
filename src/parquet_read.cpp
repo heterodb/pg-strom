@@ -199,6 +199,8 @@ __lookupParquetFileMetadata(std::shared_ptr<arrow::io::ReadableFile> filp,
 		dev_t   st_dev;
 		ino_t   st_ino;
 		struct timespec st_mtim;
+		struct timespec st_ctim;
+		off_t   st_size;
 	} hkey;
 	parquetFileMetadataCache *pq_mcache;
 	std::shared_ptr<parquet::FileMetaData> metadata = nullptr;
@@ -211,6 +213,8 @@ __lookupParquetFileMetadata(std::shared_ptr<arrow::io::ReadableFile> filp,
 	hkey.st_dev  = fstat_ptr->st_dev;
 	hkey.st_ino  = fstat_ptr->st_ino;
 	hkey.st_mtim = fstat_ptr->st_mtim;
+	hkey.st_ctim = fstat_ptr->st_ctim;
+	hkey.st_size = fstat_ptr->st_size;
 	hash = hash_bytes((unsigned char *)&hkey, sizeof(hkey));
 
 	/* lookup hash table */
@@ -223,7 +227,10 @@ again:
 			pq_mcache->stat_buf.st_dev          == hkey.st_dev &&
 			pq_mcache->stat_buf.st_ino          == hkey.st_ino &&
 			pq_mcache->stat_buf.st_mtim.tv_sec  == hkey.st_mtim.tv_sec &&
-			pq_mcache->stat_buf.st_mtim.tv_nsec == hkey.st_mtim.tv_nsec)
+			pq_mcache->stat_buf.st_mtim.tv_nsec == hkey.st_mtim.tv_nsec &&
+			pq_mcache->stat_buf.st_ctim.tv_sec  == hkey.st_ctim.tv_sec &&
+			pq_mcache->stat_buf.st_ctim.tv_nsec == hkey.st_ctim.tv_nsec &&
+			pq_mcache->stat_buf.st_size         == hkey.st_size)
 		{
 			/* found */
 			__dlist_move_tail(&parquet_file_metadata_lru,

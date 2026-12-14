@@ -328,6 +328,8 @@ __format_utime_utc(char *buffer, size_t bufsz, uint64_t utime)
 }
 #define format_utime_utc(utime)					\
 	__format_utime_utc(alloca(40), 40, (utime))
+#define format_ntime_utc(nstime)				\
+	__format_utime_utc(alloca(40), 40, (nstime) / 1000L)
 
 /*
  * pmemdup

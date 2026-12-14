@@ -17,7 +17,9 @@ typedef struct {
 	/* hash and keys */
 	dev_t			st_dev;		/* file identifier from stat(2) */
 	ino_t			st_ino;		/* file identifier from stat(2) */
-	uint64_t		st_utime;	/* file identifier from stat(2) */
+	uint64_t		st_mtime_ns;/* file identifier from stat(2) */
+	uint64_t		st_ctime_ns;/* file identifier from stat(2) */
+	off_t			st_size;	/* file size from stat(2) */
 	int32_t			rg_index;	/* row-group index */
 	int32_t			field_id;	/* field-index */
 	uint32_t		hash;		/* hash value; also note that hash-value must be
@@ -90,12 +92,12 @@ __parquetCacheFileOffset(const parquetCacheEntry *entry)
 	return block_idx * block_sz;
 }
 
-/* __timespec_to_utime */
+/* __timespec_to_ns */
 static inline uint64_t
-__timespec_to_uts(const struct timespec *t_spec)
+__timespec_to_ns(const struct timespec *t_spec)
 {
-	return ((uint64_t)t_spec->tv_sec  * 1000000UL +
-			(uint64_t)t_spec->tv_nsec / 1000UL);
+	return ((uint64_t)t_spec->tv_sec * 1000000000UL +
+			(uint64_t)t_spec->tv_nsec);
 }
 
 /*
@@ -104,14 +106,18 @@ __timespec_to_uts(const struct timespec *t_spec)
 static uint32_t
 __parquetCacheHash(dev_t st_dev,
 				   dev_t st_ino,
-				   uint64_t st_utime,
+				   uint64_t st_mtime_ns,
+				   uint64_t st_ctime_ns,
+				   off_t st_size,
 				   int32_t rg_index,
 				   int32_t field_id)
 {
 	struct {
 		dev_t		st_dev;
 		ino_t		st_ino;
-		uint64_t	st_utime;
+		uint64_t	st_mtime_ns;
+		uint64_t	st_ctime_ns;
+		off_t		st_size;
 		int32_t		rg_index;
 		int32_t		field_id;
 	} key;
@@ -119,7 +125,9 @@ __parquetCacheHash(dev_t st_dev,
 	memset(&key, 0, sizeof(key));
 	key.st_dev		= st_dev;
 	key.st_ino		= st_ino;
-	key.st_utime	= st_utime;
+	key.st_mtime_ns	= st_mtime_ns;
+	key.st_ctime_ns	= st_ctime_ns;
+	key.st_size		= st_size;
 	key.rg_index	= rg_index;
 	key.field_id	= field_id;
 
@@ -136,16 +144,20 @@ parquetCacheLookup(const struct stat *pq_fstat,
 {
 	parquetCacheEntry *result = NULL;
 	uint32_t	hash, slot_id;
-	uint64_t	pq_utime;
+	uint64_t	pq_mtime_ns;
+	uint64_t	pq_ctime_ns;
 	dlist_iter	iter;
 
 	if (!parquet_cache_head)
 		return NULL;
 
-	pq_utime = __timespec_to_uts(&pq_fstat->st_mtim);
+	pq_mtime_ns = __timespec_to_ns(&pq_fstat->st_mtim);
+	pq_ctime_ns = __timespec_to_ns(&pq_fstat->st_ctim);
 	hash = __parquetCacheHash(pq_fstat->st_dev,
 							  pq_fstat->st_ino,
-							  pq_utime,
+							  pq_mtime_ns,
+							  pq_ctime_ns,
+							  pq_fstat->st_size,
 							  rg_index,
 							  field_id);
 	slot_id = hash % parquet_cache_head->hash_nslots;
@@ -157,7 +169,9 @@ parquetCacheLookup(const struct stat *pq_fstat,
 		if (entry->hash     == hash &&
 			entry->st_dev   == pq_fstat->st_dev &&
 			entry->st_ino   == pq_fstat->st_ino &&
-			entry->st_utime == pq_utime &&
+			entry->st_mtime_ns == pq_mtime_ns &&
+			entry->st_ctime_ns == pq_ctime_ns &&
+			entry->st_size  == pq_fstat->st_size &&
 			entry->rg_index == rg_index &&
 			entry->field_id == field_id)
 		{
@@ -201,7 +215,7 @@ parquetCacheRelease(void *__entry)
 	assert(entry->refcnt > 0);
 	pthreadMutexLock(&parquet_cache_head->lru_lock);
 	if (clock_gettime(CLOCK_REALTIME, &tv) == 0)
-		entry->lru_timestamp = __timespec_to_uts(&tv);
+		entry->lru_timestamp = __timespec_to_ns(&tv);
 	dlist_move_tail(&parquet_cache_head->lru_list, &entry->lru_chain);
 	pthreadMutexUnlock(&parquet_cache_head->lru_lock);
 	entry->refcnt--;
@@ -333,10 +347,10 @@ __parquetCacheReclaimBlocks(int target)
 		__Notice("failed on clock_gettime(CLOCK_REALTIME): %m");
 		return;		/* should not happen */
 	}
-	lru_threshold = __timespec_to_uts(&tv)
+	lru_threshold = __timespec_to_ns(&tv)
 		- (pgstrom_parquet_cache_eviction_min_seconds
 		   + (pgstrom_parquet_cache_eviction_max_seconds -
-			  pgstrom_parquet_cache_eviction_min_seconds) * drand48()) * 1000000.0;
+			  pgstrom_parquet_cache_eviction_min_seconds) * drand48()) * 1000000000.0;
 	dlist_init(&pending);
 	pthreadMutexLock(&parquet_cache_head->lru_lock);
 	/*
@@ -430,7 +444,7 @@ skip:
 	if (reclaimed > 0)
 		__Info("parquet-cache evicted %d blocks, latest access at %s",
 			   reclaimed,
-			   format_utime_utc(lru_latest));
+			   format_ntime_utc(lru_latest));
 }
 
 /* ----------------------------------------------------------------
@@ -525,7 +539,8 @@ static void
 __parquetCacheAsyncWriteOne(parquetCacheWriteAsyncData *data, char *block_buf)
 {
 	parquetCacheEntry *entry = NULL;
-	uint64_t	st_utime = __timespec_to_uts(&data->pq_fstat.st_mtim);
+	uint64_t	st_mtime_ns = __timespec_to_ns(&data->pq_fstat.st_mtim);
+	uint64_t	st_ctime_ns = __timespec_to_ns(&data->pq_fstat.st_ctim);
 	size_t		block_sz = (size_t)pgstrom_parquet_cache_unitsz_mb << 20;
 	size_t		required = (PAGE_ALIGN(data->nullmap_len) +
 							PAGE_ALIGN(data->values_len) +
@@ -580,12 +595,16 @@ again:
 	/* 2. setup new cache entry */
 	entry->st_dev   = data->pq_fstat.st_dev;
 	entry->st_ino   = data->pq_fstat.st_ino;
-	entry->st_utime = st_utime;
+	entry->st_mtime_ns = st_mtime_ns;
+	entry->st_ctime_ns = st_ctime_ns;
+	entry->st_size  = data->pq_fstat.st_size;
 	entry->rg_index = data->rg_index;
 	entry->field_id = data->field_id;
 	entry->hash     = __parquetCacheHash(entry->st_dev,
 										 entry->st_ino,
-										 entry->st_utime,
+										 entry->st_mtime_ns,
+										 entry->st_ctime_ns,
+										 entry->st_size,
 										 entry->rg_index,
 										 entry->field_id);
 	entry->refcnt = -1;		/* flag for WIP */
@@ -600,7 +619,9 @@ again:
 		if (entry->hash     == curr->hash &&
 			entry->st_dev   == curr->st_dev &&
 			entry->st_ino   == curr->st_ino &&
-			entry->st_utime == curr->st_utime &&
+			entry->st_mtime_ns == curr->st_mtime_ns &&
+			entry->st_ctime_ns == curr->st_ctime_ns &&
+			entry->st_size  == curr->st_size &&
 			entry->rg_index == curr->rg_index &&
 			entry->field_id == curr->field_id)
 		{
@@ -613,7 +634,7 @@ again:
 	pthreadMutexLock(&parquet_cache_head->lru_lock);
 	dlist_push_tail(&parquet_cache_head->lru_list, &entry->lru_chain);
 	clock_gettime(CLOCK_REALTIME, &tv);
-	entry->lru_timestamp = __timespec_to_uts(&tv);
+	entry->lru_timestamp = __timespec_to_ns(&tv);
 	pthreadMutexUnlock(&parquet_cache_head->lru_lock);
 	dlist_push_tail(&parquet_cache_head->hash_slots[slot_id], &entry->chain);
 	pthreadMutexUnlock(&parquet_cache_head->hash_locks[slot_id]);
@@ -665,10 +686,11 @@ again:
 	pg_atomic_fetch_add_u64(&parquet_cache_head->num_cached_chunks, 1);
 	pg_atomic_fetch_add_u64(&parquet_cache_head->current_actual_usage, required);
 	pg_atomic_fetch_add_u64(&parquet_cache_head->total_alloc_nblocks, block_cnt);
-	__Debug("parquet cache written: st_dev=%ld, st_ino=%ld, st_mtime=%s, row-group=%u, field-id=%u, nr-blocks=%u, length=%s",
+	__Debug("parquet cache written: st_dev=%ld, st_ino=%ld, st_mtime=%s, st_ctime=%s, row-group=%u, field-id=%u, nr-blocks=%u, length=%s",
 			data->pq_fstat.st_dev,
 			data->pq_fstat.st_ino,
-			format_utime_utc(st_utime),
+			format_ntime_utc(st_mtime_ns / 1000L),
+			format_ntime_utc(st_ctime_ns / 1000L),
 			data->rg_index,
 			data->field_id,
 			nr_blocks,
@@ -698,14 +720,15 @@ bailout:
 		pthreadMutexUnlock(&parquet_cache_head->free_lock);
 		pg_atomic_fetch_sub_u64(&parquet_cache_head->num_active_blocks, nblocks);
 	}
-	__Debug("parquet cache skipped: st_dev=%ld, st_ino=%ld, st_mtime=%s, row-group=%u, field-id=%u, nr-blocks=%u, length=%s",
-		   data->pq_fstat.st_dev,
-		   data->pq_fstat.st_ino,
-		   format_utime_utc(st_utime),
-		   data->rg_index,
-		   data->field_id,
-		   nr_blocks,
-		   format_bytesz(required));
+	__Debug("parquet cache skipped: st_dev=%ld, st_ino=%ld, st_mtime=%s, st_ctime=%s, row-group=%u, field-id=%u, nr-blocks=%u, length=%s",
+			data->pq_fstat.st_dev,
+			data->pq_fstat.st_ino,
+			format_ntime_utc(st_mtime_ns),
+			format_ntime_utc(st_ctime_ns),
+			data->rg_index,
+			data->field_id,
+			nr_blocks,
+			format_bytesz(required));
 }
 
 static void *
