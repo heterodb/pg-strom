@@ -17,12 +17,12 @@ nav:
     - 'Basic Operations' : 'operations.md'
     - 'BRIN Index' : 'brin.md'
     - 'Partitioning' : 'partition.md'
-    - 'PostGIS' : 'postgis.md'
     - 'GPU-Sort' : 'gpusort.md'
     - 'Trouble Shooting' : 'troubles.md'
 - 'Advanced Features' :
     - 'GPUDirect SQL' : 'ssd2gpu.md'
     - 'Apache Arrow' : 'arrow_fdw.md'
+    - 'Parquet Cache' : 'parquet_cache.md'
     - 'GPU Cache' : 'gpucache.md'
     - 'Pinned Inner Buffer' : 'pinned_buffer.md'
     - 'connect with Fluentd' : 'fluentd.md'
@@ -32,6 +32,7 @@ nav:
     - 'SQL Objects' : 'ref_sqlfuncs.md'
     - 'GUC Parameters' : 'ref_params.md'
 - 'Release Note' :
+    - 'PG-Strom v6.2' : 'release_v6.2.md'
     - 'PG-Strom v6.1' : 'release_v6.1.md'
     - 'PG-Strom v6.0' : 'release_v6.0.md'
     - 'PG-Strom v5.2' : 'release_v5.2.md'
@@ -49,12 +50,12 @@ nav:
     - '基本的な操作' : 'operations.md'
     - 'BRINインデックス' : 'brin.md'
     - 'パーティション' : 'partition.md'
-    - 'GPU版PostGIS' : 'postgis.md'
     - 'GPUソート' : 'gpusort.md'
     - 'トラブルシューティング' : 'troubles.md'
 - '先進機能' :
     - 'GPUダイレクトSQL' : 'ssd2gpu.md'
     - 'Apache Arrow' : 'arrow_fdw.md'
+    - 'Parquetキャッシュ' : 'parquet_cache.md'
     - 'GPUキャッシュ' : 'gpucache.md'
     - 'Pinned Inner Buffer' : 'pinned_buffer.md'
     - 'Fluentd連携' : 'fluentd.md'
@@ -64,6 +65,7 @@ nav:
     - 'SQLオブジェクト' : 'ref_sqlfuncs.md'
     - 'GUCパラメータ' : 'ref_params.md'
 - 'リリースノート' :
+    - 'PG-Strom v6.2' : 'release_v6.2.md'
     - 'PG-Strom v6.1' : 'release_v6.1.md'
     - 'PG-Strom v6.0' : 'release_v6.0.md'
     - 'PG-Strom v5.2' : 'release_v5.2.md'

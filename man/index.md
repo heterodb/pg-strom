@@ -9,10 +9,10 @@
 @en:##What is PG-Strom?
 
 @ja{
-PG-StromはPostgreSQL v15および以降のバージョン向けに設計された拡張モジュールで、チップあたり数千個のコアを持つGPU(Graphic Processor Unit)デバイスを利用する事で、大規模なデータセットに対する集計・解析処理やバッチ処理向けのSQLワークロードを高速化するために設計されています。
+PG-StromはPostgreSQL v17および以降のバージョン向けに設計された拡張モジュールで、チップあたり数千個のコアを持つGPU(Graphic Processor Unit)デバイスを利用する事で、大規模なデータセットに対する集計・解析処理やバッチ処理向けのSQLワークロードを高速化するために設計されています。
 }
 @en{
-PG-Strom is an extension module of PostgreSQL designed for version 15 or later. By utilization of GPU (Graphic Processor Unit) device which has thousands cores per chip, it enables to accelerate SQL workloads for data analytics or batch processing to big data set.
+PG-Strom is an extension module of PostgreSQL designed for version 17 or later. By utilization of GPU (Graphic Processor Unit) device which has thousands cores per chip, it enables to accelerate SQL workloads for data analytics or batch processing to big data set.
 }
 @ja{
 PG-Stromの中核となる機能は、SQL命令から自動的にGPUプログラムを生成するコードジェネレータと、SQLワークロードをGPU上で非同期かつ並列に実行する実行エンジンです。現バージョンではSCAN（WHERE句の評価）、JOINおよびGROUP BYのワークロードに対応しており、GPU処理にアドバンテージがある場合にはPostgreSQL標準の実装を置き換える事で、ユーザやアプリケーションからは透過的に動作します。
@@ -21,10 +21,10 @@ PG-Stromの中核となる機能は、SQL命令から自動的にGPUプログラ
 Its core features are GPU code generator that automatically generates GPU program according to the SQL commands and asynchronous parallel execution engine to run SQL workloads on GPU device. The latest version supports SCAN (evaluation of WHERE-clause), JOIN and GROUP BY workloads. In the case when GPU-processing has advantage, PG-Strom replaces the vanilla implementation of PostgreSQL and transparentlly works from users and applications.
 }
 @ja{
-PG-Stromは２つのストレージオプションを持っています。一つは行形式でデータを保存するPostgreSQLのheapストレージシステムで、これは必ずしも集計・解析系ワークロードに最適ではありませんが、一方で、トランザクション系データベースからデータを移動する事なく集計処理を実行できるというアドバンテージがあります。もう一つは、列形式の構造化データ形式である Apache Arrow ファイルで、行単位のデータ更新には不向きであるものの、効率的に大量データをインポートする事ができ、外部データラッパ(FDW)を通して効率的なデータの検索・集計が可能です。
+PG-Stromは２つのストレージオプションを持っています。一つは行形式でデータを保存するPostgreSQLのheapストレージシステムで、これは必ずしも集計・解析系ワークロードに最適ではありませんが、一方で、トランザクション系データベースからデータを移動する事なく集計処理を実行できるというアドバンテージがあります。もう一つは、列形式の構造化データ形式である Apache Arrow ファイルやApache Parquetファイルで、行単位のデータ更新には不向きであるものの、効率的に大量データをインポートする事ができ、外部データラッパ(FDW)を通して効率的なデータの検索・集計が可能です。
 }
 @en{
-PG-Strom has two storage options. The first one is the heap storage system of PostgreSQL. It is not always optimal for aggregation / analysis workloads because of its row data format, on the other hands, it has an advantage to run aggregation workloads without data transfer from the transactional database. The other one is Apache Arrow files, that have structured columnar format. Even though it is not suitable for update per row basis, it enables to import large amount of data efficiently, and efficiently search / aggregate the data through foreign data wrapper (FDW).
+PG-Strom has two storage options. The first one is the heap storage system of PostgreSQL. It is not always optimal for aggregation / analysis workloads because of its row data format, on the other hands, it has an advantage to run aggregation workloads without data transfer from the transactional database. The other ones are Apache Arrow and Parquet files, that have structured columnar format. Even though it is not suitable for update per row basis, it enables to import large amount of data efficiently, and efficiently search / aggregate the data through foreign data wrapper (FDW).
 }
 
 @ja{
@@ -35,10 +35,16 @@ One of the characteristic feature of PG-Strom is GPUDirect SQL that bypasses the
 }
 
 @ja{
-v3.0では一部のPostGIS関数と、ジオメトリデータのGiSTインデックス探索をGPU側で実行する事が可能になりました。更新の多いテーブルの内容を予めGPUに複製しておくGPUキャッシュ機能と併せて、リアルタイムな位置情報に基づく検索、分析処理が可能となります。
+v3.0ではGPU-Direct SQLのインフラストラクチャを、独自のLinux kernelドライバから、CUDA11.8以降でサポートされるようになったNVIDIA GPU-Direct Storageに切り替えました。これにより、ローカルNVME-SSDだけでなく、NVME-oFやNFS-over-RDMAなど多様なストレージに対応する事が可能となりました。
+
+また、テーブルの内容を予めGPUにロードしておき、更新時には差分ログを適用することで、トランザクションとリアルタイムの検索・分析を可能にするGPU-Cacheもこのバージョンから対応する事となりました。
+
+
 }
 @en{
-The v3.0 newly supports execution of some PostGIS function and GiST index search on the GPU side. Along with the GPU cache, that duplicates the table contents often updated very frequently, it enables search / analysis processing based on the real-time locational information.
+The v3.0 moved the infrastructure behind GPU-Direct SQL from our custom Linux kernel driver to NVIDIA GPUDirect Storage, supported in CUDA 11.8 and later. This expanded storage support to include NVMe-oF and NFS over RDMA alongside local NVMe SSDs.
+
+This release also introduced GPU-Cache, which preloads table data into GPU memory and keeps it up to date by applying incremental change logs as transactions modify the table. This enables real-time queries and analytics on tables that are actively being updated.
 }
 
 @ja{
@@ -48,6 +54,17 @@ v5.0ではプロセスモデルの更新（マルチプロセス⇒マルチス�
 The v5.0 entirely revised the software architecture design, like update of the process model (multi-process to multi-thread), or switch from the CUDA C++ native code to the portable pseudo code. 
 It improves overall performance and stability.
 }
+
+@ja{
+v6.0ではGPU-Sortや一部のWindow関数にも対応し、従来のSCAN/JOIN/GroupByだけでないワークロードにも対応が広がりました。
+また、Apache Parquet形式への対応(v6.1)や、Parquet Cacheの実装(v6.2)など、より大量のデータを効率よく保管し、必要な時に取り出して検索、集計を行うための機能が強化されています。
+}
+@en{
+The v6.0 added GPU-Sort and support for selected window functions, extending GPU acceleration beyond scans, joins, and group-by aggregations.
+
+The v6.1 added support for Apache Parquet, followed by Parquet Cache in v6.2. These additions make it easier to store larger datasets efficiently and retrieve data on demand for queries and aggregations.
+}
+
 
 @ja:## ライセンスと著作権
 @en:## License and Copyright

@@ -7,10 +7,10 @@ __DOC_FILES :=	index.md	\
 		operations.md	\
 		partition.md	\
 		brin.md		\
-		postgis.md	\
 		troubles.md	\
 		ssd2gpu.md	\
 		arrow_fdw.md	\
+		parquet_cache.md \
 		gpucache.md	\
 		gpusort.md	\
 		pinned_buffer.md \
@@ -27,6 +27,7 @@ __DOC_FILES :=	index.md	\
 		release_v5.1.md	\
 		release_v5.2.md \
 		release_v6.0.md \
+		release_v6.1.md \
 		release_v6.1.md
 
 DOC_FILES := $(addprefix ./, $(__DOC_FILES))
