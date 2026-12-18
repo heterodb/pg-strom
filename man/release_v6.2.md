@@ -1,9 +1,9 @@
 @ja:#PG-Strom v6.2リリース
 @en:#PG-Strom v6.2 Release
 
-<font size="7" color="red">DRAFT</font>
+<font size="7" color="red">THIS IS DRAFT</font>
 
-<div style="text-align: right;">PG-Strom Development Team (16th-Dec-2026)</div>
+<div style="text-align: right;">PG-Strom Development Team (21st-Dec-2026)</div>
 
 @ja:##概要
 @en:##Overview
@@ -300,7 +300,7 @@ pg2arrowに`--param`オプションを追加しました。これはSQLコマン
 The `--param` option has been added to pg2arrow. This option replaces `@(NAME)` placeholders in SQL commands, which is useful when mechanically dumping tables from shell scripts.
 }
 @ja{
-** IN句、CASE ... WHEN句の性能改善**
+**IN句、CASE ... WHEN句の性能改善**
 
 `expr IN (con1, con2, ...)`や`CASE expr WHEN con1 THEN val1 WHEN con2 THEN val2 ... END`のように、式表現と定数値を比較する演算子の処理が、内部的にはハッシュ表を使うように再設計されました。
 }
@@ -310,7 +310,7 @@ The `--param` option has been added to pg2arrow. This option replaces `@(NAME)` 
 PG-Strom now uses hash tables internally to evaluate expressions that compare a value against a set of constants, such as `expr IN (con1, con2, ...)` and `CASE expr WHEN con1 THEN val1 WHEN con2 THEN val2 ... END`.
 }
 @ja{
-** Arrow_Fdwが存在しない列をマッピングする方法を変更**
+**Arrow_Fdwが存在しない列をマッピングする方法を変更**
 
 従来はarrow_fdwがマッピングしたarrowやparquetファイルに対応する列が存在しないとエラーになっていました。
 v6.2以降には表オプション`on_missing_fields`と列オプション`on_missing_field`が追加され、列が存在しない時の挙動を指定できるようになりました。デフォルトは`null`となり、不存在列をマッピングした外部テーブルの列はNULL値で埋められます。

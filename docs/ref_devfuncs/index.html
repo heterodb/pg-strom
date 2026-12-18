@@ -105,8 +105,6 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#jsonb-operators">JSONB operators</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#postgis-functions">PostGIS Functions</a>
-    </li>
     <li class="toctree-l2"><a class="reference internal" href="#cube-type-functions">CUBE Type Functions</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#vcf-support-functions">VCF Support Functions</a>
@@ -436,122 +434,6 @@
 <p>When we convert a jsonb element fetched by <code>jsonb -&gt;&gt; KEY</code> operator into numerical data types like <code>float</code> or <code>numeric</code>, PostgreSQL takes 2 steps operations; an internal numerical form is printed as text first, then it is converted into numerical data type.
 PG-Strom optimizes the GPU code using a special device function to fetch a numerical datum from jsonb object/array, if <code>jsonb -&gt;&gt; KEY</code> operator and text-to-numeric case are continuously used.</p>
 </div>
-<!--
-##Range type functions/operators
-
-
-
-!!! Note
-    `RANGE` is any of {`int4range`, `int8range`, `tsrange`, `tstzrange`, `daterange`} in this section.<br>
-    `TYPE` is the element type of the `RANGE` which is introduced together in this section.
-
-
-`RANGE = RANGE`
-: Both sides are equal.
-
-`RANGE <> RANGE`
-: Both sides are not equal.
-
-`RANGE < RANGE`
-: Left side is less than right side.
-
-`RANGE <= RANGE`
-: Left side is less than or equal to right side.
-
-`RANGE > RANGE`
-: Left side is greater than right side.
-
-`RANGE >= RANGE`
-: Left side is greater than or equal to right side.
-
-`RANGE @ RANGE`
-: The range in left side contains the range in right side.
-
-`RANGE @ TYPE`
-: The range in left side contains the element in right side.
-
-`RANGE <@ RANGE`
-: The range in left side is contained by the range in right side.
-
-`TYPE <@ RANGE`
-: The element in left side is contained by the range in right side.
-
-`RANGE && RANGE`
-: Left and right side are overlap (they have points in common).
-
-`RANGE << RANGE`
-: Left side is strictly less than the right side
-
-`RANGE >> RANGE`
-: Left side is strictly greater than the right side
-
-`RANGE &< RANGE`
-: Any points in the left side is never greater than the right side
-
-`RANGE &> RANGE`
-: Any points in the right side is never greater than the left side
-
-`RANGE -|- RANGE`
-: Left side is adjacent to the right side
-
-`RANGE + RANGE`
-: A union range by the left side and right side
-
-`RANGE * RANGE`
-: An intersection range by the left and right side
-
-`RANGE - RANGE`
-: An difference range by the left and right side
-
-`lower(RANGE)`
-: lower bound of the range
-
-`upper(RANGE)`
-: upper bound of the range
-
-`isempty(RANGE)`
-: checks whether the range is empty
-
-`lower_inc(RANGE)`
-: checks whether the lower bound is inclusive
-
-`upper_inc(RANGE)`
-: checks whether the upper bound is inclusive
-
-`lower_inf(RANGE)`
-: checks whether the lower bound is infinite
-
-`upper_inf(RANGE)`
-: checks whether the upper bound is infinite
-
-`range_merge(RANGE,RANGE)`
-: returns the smallest range which includes both of the given ranges
-
--->
-
-<h2 id="postgis-functions">PostGIS Functions</h2>
-<dl>
-<dt><code>geometry st_makepoint(float8,float8)</code><br><code>geometry st_point(float8,float8)</code></dt>
-<dd>It makes 2-dimensional POINT geometry.</dd>
-<dt><code>geometry st_makepoint(float8,float8,float8)</code></dt>
-<dd>It makes 3-dimensional POINT geometry.</dd>
-<dt><code>geometry st_makepoint(float8,float8,float8,float8)</code></dt>
-<dd>It makes 4-dimensional POINT geometry.</dd>
-<dt><code>geometry st_setsrid(geometry,int4)</code></dt>
-<dd>It assigns SRID on the given geometry</dd>
-<dt><code>float8 st_distance(geometry,geometry)</code></dt>
-<dd>It returns the distance between geometries in <code>float8</code>.</dd>
-<dt><code>bool st_dwithin(geometry,geometry,float8)</code></dt>
-<dd>It returns <code>true</code> if the distance between geometries is shorter than the specified threshold. It is often faster than the combination of <code>st_distance</code> and comparison operator.</dd>
-<dt><code>text st_relate(geometry,geometry)</code></dt>
-<dd>It checks intersection of geometries, then returns DE9-IM(Dimensionally Extended Nine-Intersection Matrix) format string.</dd>
-<dt><code>bool st_contains(geometry,geometry)</code></dt>
-<dd>It returns whether the geometry1 fully contains the geometry2.</dd>
-<dt><code>bool st_crosses(geometry,geometry)</code></dt>
-<dd>It returns whether the geometries are crossed.</dd>
-<dt><code>int4 st_linecrossingdirection(geometry,geometry)</code></dt>
-<dd>It checks how two LINESTRING geometries are crossing, or not crossing.</dd>
-</dl>
 <h2 id="cube-type-functions">CUBE Type Functions</h2>
 <dl>
 <dt><code>cube COMP cube</code></dt>

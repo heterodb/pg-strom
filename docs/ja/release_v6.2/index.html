@@ -154,8 +154,8 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="pg-strom-v62">PG-Strom v6.2リリース</h1>
-<p><font size="7" color="red">DRAFT</font></p>
-<div style="text-align: right;">PG-Strom Development Team (16th-Dec-2026)</div>
+<p><font size="7" color="red">THIS IS DRAFT</font></p>
+<div style="text-align: right;">PG-Strom Development Team (21st-Dec-2026)</div>
 
 <h2 id="_1">概要</h2>
 <p>PG-Strom v6.2における主要な変更は点は以下の通りです。</p>
@@ -289,9 +289,9 @@ Parquet Cacheは、このようなGPU直結型のデータ処理に適したキ�
 （加えてDPUサポートに関しては、対応するSmart-SSD製品を販売していた会社がなくなってしまいました）</p>
 <p><strong>pg2arrowの新オプション</strong></p>
 <p>pg2arrowに<code>--param</code>オプションを追加しました。これはSQLコマンド中の<code>@NAME)</code>を置き換えるもので、シェルスクリプトで機械的にテーブルをダンプする際に便利です。</p>
-<p>** IN句、CASE ... WHEN句の性能改善**</p>
+<p><strong>IN句、CASE ... WHEN句の性能改善</strong></p>
 <p><code>expr IN (con1, con2, ...)</code>や<code>CASE expr WHEN con1 THEN val1 WHEN con2 THEN val2 ... END</code>のように、式表現と定数値を比較する演算子の処理が、内部的にはハッシュ表を使うように再設計されました。</p>
-<p>** Arrow_Fdwが存在しない列をマッピングする方法を変更**</p>
+<p><strong>Arrow_Fdwが存在しない列をマッピングする方法を変更</strong></p>
 <p>従来はarrow_fdwがマッピングしたarrowやparquetファイルに対応する列が存在しないとエラーになっていました。
 v6.2以降には表オプション<code>on_missing_fields</code>と列オプション<code>on_missing_field</code>が追加され、列が存在しない時の挙動を指定できるようになりました。デフォルトは<code>null</code>となり、不存在列をマッピングした外部テーブルの列はNULL値で埋められます。</p>
 <h2 id="_4">累積的なバグの修正</h2>

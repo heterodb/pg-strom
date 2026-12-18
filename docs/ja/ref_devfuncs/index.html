@@ -105,8 +105,6 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#jsonb">JSONB型演算子</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#postgis">PostGIS関数</a>
-    </li>
     <li class="toctree-l2"><a class="reference internal" href="#cube">CUBE型関数</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#vcf">VCF検索関数</a>
@@ -436,122 +434,6 @@
 <p><code>jsonb -&gt;&gt; KEY</code>演算子によって取り出した数値データを<code>float</code>や<code>numeric</code>など数値型に変換する時、通常、PostgreSQLはjsonb内部表現をテキストとして出力し、それを数値表現に変換するという2ステップの処理を行います。
 PG-Stromは<code>jsonb -&gt;&gt; KEY</code>演算子による参照とテキスト⇒数値表現へのキャストが連続している時、jsonbオブジェクトから数値表現を取り出すための特別なデバイス関数を使用する事で最適化を行います。</p>
 </div>
-<!--
-##範囲型演算子
-
-
-!!! Note
-    以下の説明において、`RANGE`は任意の{`int4range`、`int8range`、`tsrange`、`tstzrange`、`daterange`}です。<br>
-    以下の説明において、`TYPE`は同時に使われている`RANGE`の要素型です。
-
-
-
-`RANGE = RANGE`
-: 両辺が等しい
-
-`RANGE <> RANGE`
-: 両辺が等しくない
-
-`RANGE < RANGE`
-: 左辺は右辺より小さい
-
-`RANGE <= RANGE`
-: 左辺は右辺より小さいか等しい
-
-`RANGE > RANGE`
-: 左辺は右辺より大きい
-
-`RANGE >= RANGE`
-: 左辺は右辺より大きいか等しい
-
-`RANGE @ RANGE`
-: 左辺の範囲は右辺の範囲を包含する
-
-`RANGE @ TYPE`
-: 左辺の範囲は右辺の要素を包含する
-
-`RANGE <@ RANGE`
-: 左辺の範囲は右辺の範囲に包含される
-
-`TYPE <@ RANGE`
-: 左辺の要素は右辺の範囲に包含される
-
-`RANGE && RANGE`
-: 左辺と右辺は重複する（共通点を持つ）
-
-`RANGE << RANGE`
-: 左辺は厳密に右辺よりも小さい
-
-`RANGE >> RANGE`
-: 左辺は厳密に右辺よりも大きい
-
-`RANGE &< RANGE`
-: 左辺のいかなる点も右辺の範囲を越えない
-
-`RANGE &> RANGE`
-: 右辺のいかなる点も左辺の範囲を越えない
-
-`RANGE -|- RANGE`
-: 左辺と右辺は隣接している
-
-`RANGE + RANGE`
-: 左辺と右辺による結合範囲を返す
-
-`RANGE * RANGE`
-: 左辺と右辺による交差範囲を返す
-
-`RANGE - RANGE`
-: 左辺と右辺による差分範囲を返す
-
-`lower(RANGE)`
-: 範囲の下限を返す
-
-`upper(RANGE)`
-: 範囲の上限を返す
-
-`isempty(RANGE)`
-: 空の範囲かどうかをチェックする
-
-`lower_inc(RANGE)`
-: 下限は内包されているかどうかをチェックする
-
-`upper_inc(RANGE)`
-: 上限は内包されているかをチェックする
-
-`lower_inf(RANGE)`
-: 下限は無限大かどうかをチェックする
-
-`upper_inf(RANGE)`
-: 上限は無限大かどうかをチェックする
-
-`range_merge(RANGE,RANGE)`
-: 両方の範囲を含む最小の範囲を返す
-
--->
-
-<h2 id="postgis">PostGIS関数</h2>
-<dl>
-<dt><code>geometry st_makepoint(float8,float8)</code><br><code>geometry st_point(float8,float8)</code></dt>
-<dd>2次元座標を含むPOINT型ジオメトリを返す</dd>
-<dt><code>geometry st_makepoint(float8,float8,float8)</code></dt>
-<dd>3次元座標を含むPOINT型ジオメトリを返す</dd>
-<dt><code>geometry st_makepoint(float8,float8,float8,float8)</code></dt>
-<dd>ZM座標を含むPOINT型ジオメトリを返す</dd>
-<dt><code>geometry st_setsrid(geometry,int4)</code></dt>
-<dd>ジオメトリにSRIDを設定する</dd>
-<dt><code>float8 st_distance(geometry,geometry)</code></dt>
-<dd>ジオメトリ間の距離を<code>float8</code>で返す</dd>
-<dt><code>bool st_dwithin(geometry,geometry,float8)</code></dt>
-<dd>ジオメトリ間の距離が指定値以内なら真を返す。<code>st_distance</code>と比較演算子の組み合わせよりも高速な場合がある。</dd>
-<dt><code>text st_relate(geometry,geometry)</code></dt>
-<dd>ジオメトリ間の交差状態を判定し、DE9-IM(Dimensionally Extended Nine-Intersection Matrix)書式を返す。</dd>
-<dt><code>bool st_contains(geometry,geometry)</code></dt>
-<dd>ジオメトリ1がジオメトリ2を包含する時、真を返す。</dd>
-<dt><code>bool st_crosses(geometry,geometry)</code></dt>
-<dd>ジオメトリ同士が空間的に交差する時、真を返す。</dd>
-<dt><code>int4 st_linecrossingdirection(geometry,geometry)</code></dt>
-<dd>2つのLINESTRING型ジオメトリがどのように交差するか（しないか）を返す。</dd>
-</dl>
 <h2 id="cube">CUBE型関数</h2>
 <dl>
 <dt><code>cube COMP cube</code></dt>
