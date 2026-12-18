@@ -424,33 +424,6 @@ This chapter describes PG-Strom configuration parameters.
 :   This parameter can be set only at the PostgreSQL startup.
 }
 
-@ja{
-`pg_strom.gpucache_log_buffer_size` [型: `int` / 初期値: `512MB`]
-:   GPUごとの更新ログバッファ容量として登録されている起動時パラメータです。v6.2の実行処理では参照されません。
-}
-@en{
-`pg_strom.gpucache_log_buffer_size` [type: `int` / default: `512MB`]
-:   Startup parameter registered for the update log buffer size per GPU. The v6.2 execution code does not use this value.
-}
-
-@ja{
-`pg_strom.gpucache_sync_interval` [型: `int` / 初期値: `3000`]
-:   更新ログ同期の時間閾値（ミリ秒）として登録されている起動時パラメータです。v6.2の実行処理では参照されません。
-}
-@en{
-`pg_strom.gpucache_sync_interval` [type: `int` / default: `3000`]
-:   Startup parameter registered for the update log synchronization interval in milliseconds. The v6.2 execution code does not use this value.
-}
-
-@ja{
-`pg_strom.gpucache_sync_threshold` [型: `int` / 初期値: `256`]
-:   更新ログ同期の容量閾値（MB）として登録されている起動時パラメータです。v6.2の実行処理では参照されません。
-}
-@en{
-`pg_strom.gpucache_sync_threshold` [type: `int` / default: `256`]
-:   Startup parameter registered for the update log synchronization size threshold in MB. The v6.2 execution code does not use this value.
-}
-
 @ja:## GPUデバイスに関連する設定
 @en:## GPU Device Configuration
 
