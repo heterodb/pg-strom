@@ -174,10 +174,6 @@ However, these processes take time to read the tables and transfer the data. (In
 This can be used to execute search/analysis SQL in real time for data that is relatively small(~10GB) and is frequently updated.
 The log-based synchronization mechanism described below allows GPU Cache to be kept up-to-date without interfering with highly parallel and transactional workloads.
 Nevertheless, you can process search/analytical SQL workloads on data already loaded on GPU Cache without reading the records from the table again or transferring the data over the PCI-E bus.</p>
-<p><img alt="GPU Cache Usage" src="../img/gpucache_usage.png" /></p>
-<p>A typical use case of GPU Cache is to join location data, such as the current position of a mobile device like a car or a cell phone, collected in real time with other data using <a href="../postgis/">GPU-PostGIS</a>.
-The workload of updating location information sent out by many devices is extremely heavy. However, it also needs to be applied on the GPU side without delay in order to perform search/analysis queries based on the latest location information.
-Although the size is limited, GPU Cache is one option to achieve both high frequency updates and high-performance search/analysis query execution.</p>
 <h2 id="architecture">Architecture</h2>
 <p>GPU Caches needs to satisfy two requirements: highly parallel update-based workloads and search/analytical queries on constantly up-to-date data.
 In many systems, the CPU and GPU are connected via the PCI-E bus, and there is a reasonable delay in their communication. Therefore, synchronizing GPU Cache every time a row is updated in the target table will significantly degrade the transaction performance.

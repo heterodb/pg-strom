@@ -253,7 +253,7 @@
 <dt><code>arrow_fdw.metadata_cache_size</code> [型: <code>int</code> / 初期値: <code>512MB</code>]</dt>
 <dd>ArrowファイルとParquetファイルのメタデータをキャッシュする共有メモリの容量です。下限は <code>32MB</code> で、変更にはPostgreSQLの再起動が必要です。</dd>
 <dt><code>arrow_fdw.metadata_prefetch_nworkers</code> [型: <code>int</code> / 初期値: <code>4</code>]</dt>
-<dd>【実験的】メタデータのプリフェッチ処理に使うワーカースレッド数です。<code>0</code>～<code>100</code> を指定でき、<code>0</code> は無効を意味します。起動時に設定します。</dd>
+<dd>【実験的実装】メタデータのプリフェッチ処理に使うワーカースレッド数です。<code>0</code>～<code>100</code> を指定でき、<code>0</code> は無効を意味します。起動時に設定します。</dd>
 <dt><code>arrow_fdw.parquet_parallel_read_threshold</code> [型: <code>int</code> / 初期値: <code>8</code>]</dt>
 <dd>Parquet読み出しにスレッドプールを使う最小読み出し列数です。<code>-1</code> で無効、<code>0</code> で対象となる読み出しに常に使用します。</dd>
 </dl>
@@ -278,7 +278,6 @@
 <dt><code>pg_strom.parquet_cache_max_async_write</code> [型: <code>int</code> / 初期値: <code>80</code>]</dt>
 <dd>待機中と処理中を合わせた非同期キャッシュ書き込みタスクの上限です。上限に達すると、新たなキャッシュ書き込み要求はキューに入りません。</dd>
 </dl>
-<p><code>pg_strom.parquet_cache_unitsz</code>、<code>pg_strom.parquet_cache_target_usage</code>、<code>pg_strom.parquet_cache_max_async_write</code> は、PostgreSQLの設定ファイルで指定し、再起動時に反映してください。v6.2の登録定義では、これらの変更に対して起動時専用の制限が正しく適用されません。</p>
 <h2 id="gpu">GPUキャッシュの設定</h2>
 <dl>
 <dt><code>pg_strom.enable_gpucache</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
@@ -287,12 +286,6 @@
 <dt><code>pg_strom.gpucache_max_relation_entries</code> [型: <code>int</code> / 初期値: <code>1024</code>]</dt>
 <dd>GPUキャッシュを設定できるテーブル数の上限です。通常、既定値から変更する必要はありません。</dd>
 <dd>本パラメータはPostgreSQLの起動時にのみ設定できます。</dd>
-<dt><code>pg_strom.gpucache_log_buffer_size</code> [型: <code>int</code> / 初期値: <code>512MB</code>]</dt>
-<dd>GPUごとの更新ログバッファ容量として登録されている起動時パラメータです。v6.2の実行処理では参照されません。</dd>
-<dt><code>pg_strom.gpucache_sync_interval</code> [型: <code>int</code> / 初期値: <code>3000</code>]</dt>
-<dd>更新ログ同期の時間閾値（ミリ秒）として登録されている起動時パラメータです。v6.2の実行処理では参照されません。</dd>
-<dt><code>pg_strom.gpucache_sync_threshold</code> [型: <code>int</code> / 初期値: <code>256</code>]</dt>
-<dd>更新ログ同期の容量閾値（MB）として登録されている起動時パラメータです。v6.2の実行処理では参照されません。</dd>
 </dl>
 <h2 id="gpu_1">GPUデバイスに関連する設定</h2>
 <dl>

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="PG-Strom Development Team" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Parquetキャッシュ - PG-Strom Manual</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="//fonts.googleapis.com/earlyaccess/notosansjp.css" rel="stylesheet" />
+        <link href="//fonts.googleapis.com/css?family=Open+Sans:600,800" rel="stylesheet" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Parquet\u30ad\u30e3\u30c3\u30b7\u30e5";
+        var mkdocs_page_input_path = "parquet_cache.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> PG-Strom Manual
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" />
+  </form>
+  [<strong>Japanese</strong> | <a href="../../parquet_cache/"    style="color: #cccccc">English</a>]
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">はじめに</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../install/">インストール</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">利用ガイド</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">基本的な操作</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../brin/">BRINインデックス</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../partition/">パーティション</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPUソート</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../troubles/">トラブルシューティング</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">先進機能</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUダイレクトSQL</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Parquetキャッシュ</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#_1">概要</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#_2">アーキテクチャ</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#_3">読み出しと書き込み</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#_4">キャッシュの管理</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#_5">設定</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#_6">キャッシュファイルを設定する</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#_7">外部テーブルで利用する</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#_8">効果</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#_9">効果が出やすいワークロード</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPUキャッシュ</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../pinned_buffer/">Pinned Inner Buffer</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../fluentd/">Fluentd連携</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">リファレンス</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_types/">データ型</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_devfuncs/">関数と演算子</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_sqlfuncs/">SQLオブジェクト</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_params/">GUCパラメータ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">リリースノート</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.2/">PG-Strom v6.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.2/">PG-Strom v5.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.1/">PG-Strom v5.1</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.0/">PG-Strom v5.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v3.0/">PG-Strom v3.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.3/">PG-Strom v2.3</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.2/">PG-Strom v2.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.0/">PG-Strom v2.0</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">PG-Strom Manual</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">先進機能</li>
+      <li class="breadcrumb-item active">Parquetキャッシュ</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="parquet-cache">Parquet Cache</h1>
+<p>本章ではParquet形式ファイルの読出しを高速化するための独自機能であるParquetキャッシュについて説明します。</p>
+<h2 id="_1">概要</h2>
+<p>Arrow_Fdw外部テーブルにParquetファイルをマッピングし、これを読み出す場合、パフォーマンスを左右するのは、主に①ストレージからの読み出し速度と②圧縮データを解凍する速度です。</p>
+<p>①と②のどちらが支配的であるかシステム構成によって左右されますが、リモートのParquetファイルをネットワーク経由で読み出す場合（クラウド環境では比較的一般的な）などストレージ速度が不十分である場合には①が、ストレージが十分に高速である場合には②が支配項となりがちです。</p>
+<p>Parquet Cacheは、ローカルのNVME-SSDをParquetファイルのキャッシュとして利用し、圧縮データを解凍した状態でNVME-SSDに保存します。解凍した状態のParquetデータはArrow形式と同一で何か特別な前処理は必要ありませんので、GPU-Direct StorageによってNVME-SSDからGPUへダイレクト転送が可能です。</p>
+<p>こうした工夫により、①ストレージ速度に伴うボトルネックと②圧縮データの解凍(CPU)に伴うボトルネックの両方を解決します。</p>
+<h2 id="_2">アーキテクチャ</h2>
+<p>PG-Stromは、クエリが読み出したParquetファイルの <strong>Row Group内の列（Field）単位</strong> でキャッシュします。元ファイルはデバイス番号、inode番号、最終更新時刻（<code>mtime</code>）、inode変更時刻（<code>ctime</code>）、ファイルサイズで識別します。これらの属性が変わると、変更前のキャッシュエントリはヒットしません。</p>
+<p>たとえば、あるRow Groupの列Bと列Cがキャッシュ済みの状態で、次のクエリが列A〜Cを参照すると、列Bと列Cはキャッシュから取得し、列Aだけを元のParquetファイルから読み出して展開します。この仕組みにより、SQL文や検索条件が異なるクエリ間でも、同じRow Groupの同じ列を参照すればキャッシュを再利用できます。
+実装上の制約により、LISTやSTRUCTなどのネストした列は、元のParquetファイルから読み出します。</p>
+<h3 id="_3">読み出しと書き込み</h3>
+<table>
+<thead>
+<tr>
+<th>必要な列のキャッシュ状態</th>
+<th>GPUスキャン時の処理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全列がミス</td>
+<td>CPU側で元のParquetファイルから必要な列を読み出して伸長・デコードし、GPU処理用の列バッファを作ります。キャッシュ可能な列は非同期書き込みに回します。</td>
+</tr>
+<tr>
+<td>一部の列がヒット</td>
+<td>ヒットした列はキャッシュからGPUへ読み込みます。残りの列は元のParquetファイルから読み出して展開し、GPU上で両方の列データを組み合わせます。</td>
+</tr>
+<tr>
+<td>全列がヒット</td>
+<td>必要な列データをキャッシュからGPUへ読み込みます。元ファイルの列データの読み出しと伸長・デコードを省略します。</td>
+</tr>
+</tbody>
+</table>
+<p>キャッシュファイルには、Apache Arrowのメモリレイアウトに沿った無圧縮の列バッファを固定長ブロックに分けて格納します。GPU-Direct SQLを利用できる構成では、NVMe SSDからGPUメモリへ列バッファを直接転送できます。VFS経由でキャッシュを読み出す場合も、元ファイルの列データの読み出しと伸長・デコードは省略できます。元ファイルのオープンや属性・メタデータの参照は、キャッシュヒット時にも発生し得ます。</p>
+<p>キャッシュへの書き込みはワーカースレッドが <code>O_DIRECT</code> を使って非同期に行います。キャッシュ書き込みはOSのページキャッシュを経由しません。書き込み要求が上限に達した場合や空きブロックを確保できない場合は、その列のキャッシュ登録を見送ります。</p>
+<h3 id="_4">キャッシュの管理</h3>
+<p>キャッシュの索引とブロックの割り当て情報は、PostgreSQLインスタンスの共有メモリに保持します。空きが少なくなると、最終参照時刻とヒット回数を考慮したLRUで、使用中のエントリや最近参照されたエントリを保護しながらブロックを回収します。PostgreSQLを再起動すると管理情報が初期化され、キャッシュは空の状態から再構築されます。</p>
+<h2 id="_5">設定</h2>
+<h3 id="_6">キャッシュファイルを設定する</h3>
+<p>PG-StromをロードするPostgreSQLサーバで、ローカルNVMe SSD上にキャッシュ用ディレクトリを用意します。PostgreSQLの実行ユーザーにディレクトリへの書き込み権限を付与し、<code>O_DIRECT</code> に対応するファイルシステムを使用してください。ディレクトリは先に作成し、キャッシュファイルにはインスタンス専用のパスを指定します。</p>
+<p><code>postgresql.conf</code> に以下を追加して、PostgreSQLを再起動します。</p>
+<pre><code>pg_strom.parquet_cache_path = '/mnt/nvme/pgstrom/pgstrom_parquet.cache'
+pg_strom.parquet_cache_size = '160GB'
+</code></pre>
+<p><code>pg_strom.parquet_cache_path</code> を設定すると、起動時に指定パスのファイルが開かれ、設定したサイズに調整されます。起動ログに <code>Parquet cache file [...]</code> が出力されます。パスが未設定の場合、Parquet Cacheは無効です。キャッシュサイズは、繰り返し参照するRow Groupと列の<strong>展開後</strong>のサイズを基準に見積もります。キャッシュにはブロック単位の割り当てに伴う余白が生じるため、空き容量にも余裕を持たせてください。</p>
+<table>
+<thead>
+<tr>
+<th>パラメータ</th>
+<th>既定値</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pg_strom.parquet_cache_path</code></td>
+<td>未設定</td>
+<td>キャッシュファイルのパス。1インスタンスにつき1ファイル。</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_size</code></td>
+<td><code>160GB</code></td>
+<td>キャッシュファイルのサイズ。設定範囲は <code>32GB</code>〜<code>16TB</code>。</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_unitsz</code></td>
+<td><code>2MB</code></td>
+<td>固定長ブロックのサイズ。<code>1MB</code>〜<code>256MB</code>の範囲で2のべき乗を指定。キャッシュサイズはブロックサイズの1,000倍を超える必要があります。</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_target_usage</code></td>
+<td><code>98</code></td>
+<td>空きブロックを先行して回収する際の、ブロック使用率の目標値（%）。</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_max_async_write</code></td>
+<td><code>80</code></td>
+<td>キュー待ちと実行中を合わせた非同期書き込み要求数の上限。</td>
+</tr>
+</tbody>
+</table>
+<p>回収アルゴリズムの実験的なパラメータとして、<code>pg_strom.parquet_cache_eviction_min_seconds</code>（既定値600秒）、<code>pg_strom.parquet_cache_eviction_max_seconds</code>（7,200秒）、<code>pg_strom.parquet_cache_eviction_bonus</code>（2.0）が用意されています。前二者は回収候補とする最終参照時刻のしきい値の範囲を、後者はヒット回数に応じた回収判定の補正量を調整します。これらを含め、<code>pg_strom.parquet_cache_*</code> の変更はPostgreSQLの再起動時に反映されます。</p>
+<h3 id="_7">外部テーブルで利用する</h3>
+<p>Arrow_FdwにマップしたParquet外部テーブルに、既定でParquet Cacheが適用されます。例として、NFS上のSSBMデータを <code>public.lineorder_pq</code> にマップします。</p>
+<pre><code class="language-sql">IMPORT FOREIGN SCHEMA lineorder_pq
+  FROM SERVER arrow_fdw INTO public
+  OPTIONS (file '/mnt/nfs/ssbm/lineorder.parquet');
+</code></pre>
+<p>外部テーブルオプション <code>parquet_cache</code> を省略すると、セッション設定 <code>arrow_fdw.parquet_cache_enabled</code>（既定値 <code>on</code>）に従います。テーブルに <code>parquet_cache 'on'</code> または <code>parquet_cache 'off'</code> を指定すると、セッション設定よりテーブル設定が優先されます。次の例では、このテーブルでのキャッシュ利用を無効にします。</p>
+<pre><code class="language-sql">ALTER FOREIGN TABLE public.lineorder_pq
+  OPTIONS (ADD parquet_cache 'off');
+</code></pre>
+<h2 id="_8">効果</h2>
+<p>Star Schema Benchmark（SSBM）のファクト表 <code>lineorder</code> をPostgreSQLのヒープ、Arrow、Parquetの各形式で用意し、PG-Stromで処理したときのスループットとI/O量を比較したものが以下のグラフとなります。ParquetファイルはNFS上に、Parquet Cacheと無圧縮ArrowファイルはGPUサーバ側のNVMe SSD上に配置して、Parquetファイルに対するクエリは２回繰り返しました。</p>
+<p><img alt="Parquet Cache Benchmark Results" src="../img/parquet_cache_bench.png" /></p>
+<p>各系列（<code>Q1_*</code>〜<code>Q4_*</code>）の最初のクエリは、NFS区画からParquetファイルを読み出すと同時に、NVME-SSD上への書き込みI/Oが発生しています。当然、圧縮されたデータを解凍する必要があるために、SQLの実行パフォーマンスはNVME-SSDに配置したArrowに比べ大きく劣っています。</p>
+<p>しかし、同じ系列の後続クエリや、２回目の実行においては、先行クエリと参照列が重なり、大半の列データをローカルNVME-SSD上のキャッシュから読み出しています。キャッシュが温まると、NFS上のParquetファイルを対象とするクエリであってもローカルNVME-SSD上のArrowに近いスループットを得られました。</p>
+<h3 id="_9">効果が出やすいワークロード</h3>
+<p>Parquetファイルをリモートストレージや低速ディスクに置き、同じ期間・同じ列に対して検索や集計を繰り返すワークロードでは、ストレージI/OとCPUによる解凍の両方を削減できます。たとえば、長期保存したIoTログに対し、同じセンサー列を使って時間帯や集計条件を変えながら分析するケースです。</p>
+<p>初回だけの走査や、クエリごとに参照する列・Row Groupが大きく入れ替わる処理では、キャッシュ構築のI/Oに対して再利用の機会が少なくなります。また、ファイルやRow Groupの読み飛ばしで元から読み出し量が少ない場合や、JOIN・集計そのものが処理時間の大半を占める場合は、キャッシュヒットによるクエリ全体の短縮幅も小さくなります。</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../arrow_fdw/" class="btn btn-neutral float-left" title="Apache Arrow"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../gpucache/" class="btn btn-neutral float-right" title="GPUキャッシュ">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../arrow_fdw/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../gpucache/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

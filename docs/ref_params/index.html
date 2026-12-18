@@ -253,7 +253,7 @@
 <dt><code>arrow_fdw.metadata_cache_size</code> [type: <code>int</code> / default: <code>512MB</code>]</dt>
 <dd>Size of the shared memory cache for Arrow and Parquet file metadata. The minimum is <code>32MB</code>, and changes require a PostgreSQL restart.</dd>
 <dt><code>arrow_fdw.metadata_prefetch_nworkers</code> [type: <code>int</code> / default: <code>4</code>]</dt>
-<dd>[EXPERIMENTAL] Number of worker threads for metadata prefetching. The accepted range is <code>0</code> to <code>100</code>, where <code>0</code> disables prefetching. Set this at server startup.</dd>
+<dd>[EXPERIMENTAL IMPLEMENTATION] Number of worker threads for metadata prefetching. The accepted range is <code>0</code> to <code>100</code>, where <code>0</code> disables prefetching. Set this at server startup.</dd>
 <dt><code>arrow_fdw.parquet_parallel_read_threshold</code> [type: <code>int</code> / default: <code>8</code>]</dt>
 <dd>Minimum number of columns to read before using the thread pool for Parquet reads. Set to <code>-1</code> to disable it or <code>0</code> to use it for all eligible reads.</dd>
 </dl>
@@ -278,7 +278,6 @@
 <dt><code>pg_strom.parquet_cache_max_async_write</code> [type: <code>int</code> / default: <code>80</code>]</dt>
 <dd>Maximum number of pending and running asynchronous cache write tasks combined. When this limit is reached, new cache write requests are skipped.</dd>
 </dl>
-<p>Set <code>pg_strom.parquet_cache_unitsz</code>, <code>pg_strom.parquet_cache_target_usage</code>, and <code>pg_strom.parquet_cache_max_async_write</code> in the PostgreSQL configuration file and apply changes by restarting the server. The v6.2 definitions do not correctly enforce the startup-only restriction for these settings.</p>
 <h2 id="gpu-cache-configuration">GPU Cache Configuration</h2>
 <dl>
 <dt><code>pg_strom.enable_gpucache</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
@@ -287,12 +286,6 @@
 <dt><code>pg_strom.gpucache_max_relation_entries</code> [type: <code>int</code> / default: <code>1024</code>]</dt>
 <dd>The maximum number of tables that GPU Cache can be configured. Usually, no need to change from the default.</dd>
 <dd>This parameter can be set only at the PostgreSQL startup.</dd>
-<dt><code>pg_strom.gpucache_log_buffer_size</code> [type: <code>int</code> / default: <code>512MB</code>]</dt>
-<dd>Startup parameter registered for the update log buffer size per GPU. The v6.2 execution code does not use this value.</dd>
-<dt><code>pg_strom.gpucache_sync_interval</code> [type: <code>int</code> / default: <code>3000</code>]</dt>
-<dd>Startup parameter registered for the update log synchronization interval in milliseconds. The v6.2 execution code does not use this value.</dd>
-<dt><code>pg_strom.gpucache_sync_threshold</code> [type: <code>int</code> / default: <code>256</code>]</dt>
-<dd>Startup parameter registered for the update log synchronization size threshold in MB. The v6.2 execution code does not use this value.</dd>
 </dl>
 <h2 id="gpu-device-configuration">GPU Device Configuration</h2>
 <dl>

@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="PG-Strom Development Team" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>PG-Strom v6.2 - PG-Strom Manual</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="//fonts.googleapis.com/earlyaccess/notosansjp.css" rel="stylesheet" />
+        <link href="//fonts.googleapis.com/css?family=Open+Sans:600,800" rel="stylesheet" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "PG-Strom v6.2";
+        var mkdocs_page_input_path = "release_v6.2.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> PG-Strom Manual
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" />
+  </form>
+  [<a href="../ja/release_v6.2/" style="color: #cccccc">Japanese</a> | <strong>English</strong>]
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../install/">Install</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Tutorial</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Basic Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../brin/">BRIN Index</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../partition/">Partitioning</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPU-Sort</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../troubles/">Trouble Shooting</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Advanced Features</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUDirect SQL</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../parquet_cache/">Parquet Cache</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPU Cache</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../pinned_buffer/">Pinned Inner Buffer</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../fluentd/">connect with Fluentd</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">References</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_types/">Data Types</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_devfuncs/">Functions and Operators</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_sqlfuncs/">SQL Objects</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_params/">GUC Parameters</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Release Note</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">PG-Strom v6.2</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#overview">Overview</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#prerequisites">Prerequisites</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#improved-parquet-read-performance">Improved Parquet read performance</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#parquet-cache-support">Parquet Cache support</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#redesign-of-asymmetric-partition-wise-joingroup-by">Redesign of asymmetric Partition-wise Join/Group-By</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#other-changes">Other changes</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#cumulative-bug-fixes">Cumulative bug fixes</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.2/">PG-Strom v5.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.1/">PG-Strom v5.1</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.0/">PG-Strom v5.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v3.0/">PG-Strom v3.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.3/">PG-Strom v2.3</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.2/">PG-Strom v2.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.0/">PG-Strom v2.0</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">PG-Strom Manual</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Release Note</li>
+      <li class="breadcrumb-item active">PG-Strom v6.2</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="pg-strom-v62-release">PG-Strom v6.2 Release</h1>
+<p><font size="7" color="red">DRAFT</font></p>
+<div style="text-align: right;">PG-Strom Development Team (16th-Dec-2026)</div>
+
+<h2 id="overview">Overview</h2>
+<p>Major changes in PG-Strom v6.2 are as follows:</p>
+<ul>
+<li>Improved Parquet read performance and support for Parquet Cache</li>
+<li>Redesign of asymmetric Partition-wise Join/Group-By</li>
+<li>Comprehensive migration to libarrow / libparquet</li>
+<li>Removal of DPU support, and PostGIS support</li>
+<li>Cumulative bug fixes</li>
+</ul>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li>PostgreSQL v17 or later</li>
+<li>CUDA Toolkit 13 or later</li>
+<li>Linux distributions supported by CUDA Toolkit</li>
+<li>Intel x86 64bit architecture (x86_64)</li>
+<li>NVIDIA GPU CC 7.5 or later (Turing or newer)</li>
+</ul>
+<h2 id="improved-parquet-read-performance">Improved Parquet read performance</h2>
+<p>PG-Strom v6.2 reads Parquet files faster during query execution.</p>
+<p>Reusing metadata from the Parquet file footer reduces the number of file accesses and the work needed to parse the file structure.</p>
+<p>In v6.1, PG-Strom read the metadata twice, once during query planning and again when reading the Parquet file during execution. At execution time, metadata parsing was effectively serialized, making it one of the main bottlenecks in reading Parquet files.</p>
+<p>In v6.2, the Parquet reader reuses the metadata loaded during query planning, cutting the number of metadata reads in half. It can also parse metadata from multiple files in parallel, further improving Parquet read performance.</p>
+<h2 id="parquet-cache-support">Parquet Cache support</h2>
+<p>PG-Strom v6.2 introduces Parquet Cache to speed up reads from Parquet datasets.</p>
+<p>Parquet Cache stores decompressed data on fast storage. Parquet column data is typically compressed, so before a GPU can process it, PG-Strom must read the required columns, decompress them, and decode them into a format the GPU can use. Parquet Cache retains the resulting data on fast storage, reducing the cost of reading and decompressing the same Parquet data on subsequent accesses.</p>
+<p>Parquet Cache stores columnar data in the same memory layout used by Apache Arrow. With GPU-Direct SQL, PG-Strom can transfer the cached data directly from an NVMe SSD to GPU memory, minimizing CPU-mediated copies and format conversions.</p>
+<p>This is particularly effective when the source Parquet files reside on relatively slow storage, such as NFS or HDDs, and Parquet Cache resides on an NVMe SSD. On the first access, PG-Strom reads the required data from the source files, decompresses it, and caches it on fast storage. Subsequent accesses can read the cached data from the NVMe SSD.</p>
+<p>Conventional filesystem caches and block-level NVMe caches operate on the original file bytes. Parquet Cache stores decoded columnar data ready for GPU processing. A cache hit therefore speeds up storage I/O and avoids repeating Parquet-specific decompression and decoding.</p>
+<p>PG-Strom writes to Parquet Cache asynchronously using <code>O_DIRECT</code>, bypassing the server's OS page cache for cache writes. This prevents cache writes for large Parquet datasets from consuming page cache capacity needed by other workloads. The OS page cache offers little benefit for reads that GPU-Direct SQL transfers directly from an NVMe SSD to GPU memory. Parquet Cache is designed for this direct storage-to-GPU data path.</p>
+<p><img alt="Parquet Cache benchmark" src="../img/release_6_2a.png" /></p>
+<p>The graph shows query throughput and I/O volume for PG-Strom runs on the Star Schema Benchmark (SSBM) <code>lineorder</code> table, stored in three formats: PostgreSQL heap, Arrow, and Parquet.</p>
+<p>Uncompressed Arrow files on an NVMe SSD deliver the highest throughput. With Parquet files on a slower NFS volume, throughput improves substantially from the second query in each series onward, approaching that of Arrow on NVMe.</p>
+<p>The I/O measurements show how Parquet Cache fills. Queries within each series (<code>Q1_*</code>, <code>Q2_*</code>, <code>Q3_*</code>, and <code>Q4_*</code>) have similar data access patterns. The first query in each series reads compressed data from NFS while writing a larger volume of data to the NVMe SSD. Those writes populate Parquet Cache with the decompressed data.</p>
+<p>From the second query onward within each series, PG-Strom reads most of the data from Parquet Cache on the NVMe SSD.</p>
+<h2 id="redesign-of-asymmetric-partition-wise-joingroup-by">Redesign of asymmetric Partition-wise Join/Group-By</h2>
+<p>PG-Strom v2.2 introduced GPU-Join between partitioned and non-partitioned tables, along with the ability to push GPU-PreAgg down to individual partitions.</p>
+<p>The original implementation pushed GPU-Join and GPU-PreAgg down to each partition and combined the results with an Append node. This substantial rewrite of the execution plan made the query optimizer more complex and harder to maintain.</p>
+<p>Pushing GPU-Join down to each partition also meant that each join scanned the non-partitioned table separately. A separate copy of the join hash table was loaded into GPU memory for each partition, increasing GPU memory usage.</p>
+<p>The following execution plan shows how an earlier version handled such a query.</p>
+<pre><code># EXPLAIN SELECT cat,count(*),avg(ax)
+            FROM pt NATURAL JOIN t1
+           WHERE ymd &gt; '2017-01-01'::date
+           GROUP BY cat;
+                                   QUERY PLAN
+--------------------------------------------------------------------------------
+ HashAggregate  (cost=196410.07..196412.57 rows=200 width=48)
+   Group Key: pt_2017.cat
+   -&gt;  Gather  (cost=66085.69..196389.07 rows=1200 width=72)
+         Workers Planned: 2
+         -&gt;  Parallel Append  (cost=65085.69..195269.07 rows=600 width=72)
+               -&gt;  Parallel Custom Scan (GpuPreAgg)  (cost=65085.69..65089.69 rows=200 width=72)
+                     Reduction: Local
+                     Combined GpuJoin: enabled
+                     -&gt;  Parallel Custom Scan (GpuJoin) on pt_2017  (cost=32296.64..74474.20 rows=1050772 width=40)
+                           Outer Scan: pt_2017  (cost=28540.80..66891.11 rows=1050772 width=36)
+                           Outer Scan Filter: (ymd &gt; '2017-01-01'::date)
+                           Depth 1: GpuHashJoin  (nrows 1050772...2521854)
+                                    HashKeys: pt_2017.aid
+                                    JoinQuals: (pt_2017.aid = t1.aid)
+                                    KDS-Hash (size: 10.78MB)
+                           -&gt;  Seq Scan on t1  (cost=0.00..1935.00 rows=100000 width=12)
+               -&gt;  Parallel Custom Scan (GpuPreAgg)  (cost=65078.35..65082.35 rows=200 width=72)
+                     Reduction: Local
+                     Combined GpuJoin: enabled
+                     -&gt;  Parallel Custom Scan (GpuJoin) on pt_2018  (cost=32296.65..74465.75 rows=1050649 width=40)
+                           Outer Scan: pt_2018  (cost=28540.81..66883.43 rows=1050649 width=36)
+                           Outer Scan Filter: (ymd &gt; '2017-01-01'::date)
+                           Depth 1: GpuHashJoin  (nrows 1050649...2521557)
+                                    HashKeys: pt_2018.aid
+                                    JoinQuals: (pt_2018.aid = t1.aid)
+                                    KDS-Hash (size: 10.78MB)
+                           -&gt;  Seq Scan on t1  (cost=0.00..1935.00 rows=100000 width=12)
+               -&gt;  Parallel Custom Scan (GpuPreAgg)  (cost=65093.03..65097.03 rows=200 width=72)
+                     Reduction: Local
+                     Combined GpuJoin: enabled
+                     -&gt;  Parallel Custom Scan (GpuJoin) on pt_2019  (cost=32296.65..74482.64 rows=1050896 width=40)
+                           Outer Scan: pt_2019  (cost=28540.80..66898.79 rows=1050896 width=36)
+                           Outer Scan Filter: (ymd &gt; '2017-01-01'::date)
+                           Depth 1: GpuHashJoin  (nrows 1050896...2522151)
+                                    HashKeys: pt_2019.aid
+                                    JoinQuals: (pt_2019.aid = t1.aid)
+                                    KDS-Hash (size: 10.78MB)
+                           -&gt;  Seq Scan on t1  (cost=0.00..1935.00 rows=100000 width=12)
+(38 rows)
+</code></pre>
+<p>The plan rewrites the join as a series of joins between each partition and the non-partitioned table. Each partition produces partial aggregates, and a final aggregation combines those results.</p>
+<p>In v6.2, a query with the same JOIN and GROUP BY pattern produces the following execution plan.</p>
+<pre><code>=# EXPLAIN SELECT c_nation, count(*), avg(lo_revenue)
+             FROM lineorder,customer
+            WHERE c_custkey = lo_custkey
+              AND lo_orderdate &gt; 19950601
+            GROUP BY c_nation;
+                                           QUERY PLAN
+-------------------------------------------------------------------------------------------------
+ Gather  (cost=36585.58..36588.76 rows=25 width=56)
+   Workers Planned: 2
+   -&gt;  Parallel Custom Scan (GpuPreAgg) on lineorder  (cost=35585.58..35585.76 rows=25 width=56)
+         GPU Projection: pgstrom.nrows(), pgstrom.pavg((lo_revenue)::bigint), c_nation
+         scan0: lineorder_p1995 [plan: 913927 -&gt; 533399]
+         scan1: lineorder_p1996 [plan: 915491 -&gt; 915403]
+         scan2: lineorder_p1997 [plan: 910019 -&gt; 909930]
+         scan3: lineorder_p1998 [plan: 535027 -&gt; 534977]
+         GPU Scan Quals: (lo_orderdate &gt; 19950601) [plan: 3274464 -&gt; 2893709]
+         GPU Join Quals [1]: (c_custkey = lo_custkey) [plan: 2893709 -&gt; 1205712]
+         GPU Outer Hash [1]: lo_custkey
+         GPU Inner Hash [1]: c_custkey
+         GPU Group Key: c_nation
+         Scan-Engine: GPU-Direct with 2 GPUs &lt;0,1&gt;
+         -&gt;  Parallel Seq Scan on customer  (cost=0.00..687.47 rows=17647 width=20)
+(15 rows)
+</code></pre>
+<p>A single scan node for the partitioned table now scans multiple individual partitions.</p>
+<p>This design substantially simplifies query planning and reduces planner bugs. The query also scans the inner table (<code>customer</code> in this example) and loads the join hash table onto the GPUs just once for all partitions, reducing execution time.</p>
+<h2 id="other-changes">Other changes</h2>
+<p><strong>Comprehensive migration to libarrow / libparquet</strong></p>
+<p>The following commands and modules have been rewritten to use libarrow/libparquet. As a result, all previous custom Arrow implementations have been replaced.</p>
+<ul>
+<li>fluent-plugin-arrow-file</li>
+<li>vcf2arrow</li>
+</ul>
+<p><strong>GPU-Cache redesign</strong></p>
+<p>GPU-Cache has been redesigned to address recurring bugs caused by implementation complexity, particularly in the handling of variable-length data.</p>
+<p>GPU-Cache now stores data in PostgreSQL's native row format, uses PostgreSQL's <code>ctid</code> directly as the row identifier, and maintains update log buffers per GPU. These changes enable multi-GPU operation and improve stability.</p>
+<p><strong>Removal of rarely used features</strong></p>
+<p>DPU support, PostGIS support, and the Pinned Inner Buffer mechanism used when the number of partitions exceeds the number of GPUs have been removed.</p>
+<p>These features were rarely used in practice, yet they added disproportionate implementation complexity and had become a burden on maintaining software quality.</p>
+<p>(In the case of DPU support, the vendor of the corresponding Smart-SSD products has discontinued its business.)</p>
+<p><strong>pg2arrow new option</strong></p>
+<p>The <code>--param</code> option has been added to pg2arrow. This option replaces <code>@NAME)</code> placeholders in SQL commands, which is useful when mechanically dumping tables from shell scripts.</p>
+<p><strong>Improved performance for IN and CASE ... WHEN expressions</strong></p>
+<p>PG-Strom now uses hash tables internally to evaluate expressions that compare a value against a set of constants, such as <code>expr IN (con1, con2, ...)</code> and <code>CASE expr WHEN con1 THEN val1 WHEN con2 THEN val2 ... END</code>.</p>
+<p><strong>Changes to how arrow_fdw handles missing fields</strong></p>
+<p>In earlier releases, <code>arrow_fdw</code> raised an error if a mapped Arrow or Parquet file lacked a field corresponding to a foreign table column.</p>
+<p>Starting with v6.2, the <code>on_missing_fields</code> table option and the <code>on_missing_field</code> column option control how <code>arrow_fdw</code> handles missing fields. The default is <code>null</code>, which fills the corresponding foreign table column with <code>NULL</code> values.</p>
+<h2 id="cumulative-bug-fixes">Cumulative bug fixes</h2>
+<ul>
+<li>[#1102] bugfix: last row in window rank() function filtering</li>
+<li>[#1077] gpu-cache: ensure all update logs written before GPU-Task was issued have been applied.</li>
+<li>[#1059] bugfix: memcpy() in __Fetch() incorrectly optimized by nvcc, then it leads CUDA_ERROR_MISALIGNED_ADDRESS</li>
+<li>[#1079] bugfix: SELECT INTO Direct wrote pages without checksum</li>
+<li>[#1094] gpucache: updates in sub-transaction not aborted are not committed.</li>
+<li>[#1080] gpucache: wrong buffer handling when long tuples are trasfered via pipe</li>
+<li>[#1085] gpucache: pgstrom.gpucache_apply_redo() is now synchronous</li>
+<li>[#1087] gpucache: missed DROP DATABASE event handler for GPU-Cache cleanup</li>
+<li>[#1081] gpucache: inject NULL instead of dropped columns.</li>
+<li>[#1076] bugfix: cache_size of gpucache_sync_trigger() wrapped around on the unit shift</li>
+<li>[#1083] bugfix: missing value of varlena column made KDS header length unaligned</li>
+<li>[#1092] fix min(X), max(X) SQL-function declarations for int16/int32/int64</li>
+<li>[#1077] bugfix: execCpuFallbackBaseTuple didn't extract system attribute correctly.</li>
+<li>[#1084] wrong operator at network &lt;&lt;, &lt;&lt;=, &gt;&gt;, and &gt;&gt;=</li>
+<li>[#1086] gpucache: mark as corrupted when GPU memory allocation failed</li>
+<li>[#1076] gpucache: add check for 'cache_size' parameter</li>
+<li>[#1074] bugfix: gpucache_info() returned invalid JSON for virtual_mem_sz/physical_mem_sz</li>
+<li>[#1088] bugfix: gpucache_compaction() didn't kick the maintenance worker</li>
+<li>[#1073] bugfix: __gpuCacheMaintenanceStatsUpdate() referenced invalid buffer</li>
+<li>[#1072] bugfix: wrong GPU-index calculation if gpumask=2 of GPU-Cache</li>
+<li>[#1070] bugfix: gpucache_apply_redo() didn't apply pending redo logs (#1070)</li>
+<li>[#1069] bugfix: FETCH cursor didn't restart the second execution.</li>
+<li>[#1065] pgstrom.gpucache_info() returned wrong JSON string</li>
+<li>[#1064] bugfix: GPU-Cache overflow didn't mark the cache as corrupted</li>
+<li>[#1063] bugfix: GpuCache used wrond hash divider</li>
+<li>[#1060] gpucache: allows to distribute GPU-Cache multiple GPUs correctly.</li>
+<li>[#1052] fix: add support of PostgreSQL v19 Eager Aggregation case</li>
+<li>[#1053] Fix PostgreSQL 19 timezone layout</li>
+<li>[#1032] pg_strom.parquet_cache_size is now restricted to less than 16TB</li>
+<li>[#1026] add special case for apply_scanjoin_target_to_paths</li>
+<li>[#1022] bugfix: expressions including CaseTestExpr was unintentionally replaced by pseudo-constant</li>
+<li>[#1021] bugfix: BRIN based scan generated wrong result set in parallel mode</li>
+<li>[#1019] fix compilation issue for PG16</li>
+<li>[#1013] bugfix: Segfault on pgstromBrinIndexExecReset() with NestedLoop</li>
+<li>[#1012] adjust EXPLAIN output for partitioned relation</li>
+<li>[#1011] bugfix: custom_metadata embedded in parquet/arrow schema definition</li>
+<li>[#1009] allows to build without pkgconf (auto switch to pkg-config)</li>
+<li>[#1007] bugfix: using BRIN index with to_timestamp(const value) makes infinite loop</li>
+<li>[#1006] bugfix: ShutdownDSM() may be called before execution end</li>
+<li>[#996] GPU architecture list is updated to the current available models</li>
+<li>[#993] Fix a minor error about to the formatting of relid</li>
+<li>[#991] connection workers should be terminated before DSM release</li>
+<li>[#990] fluentd: ts_column and tag_column properties are not assigned correctly.</li>
+<li>[#984] arrow_fdw: multiple virtual columns with 'virtual_metadata_split' shows only last metadata</li>
+<li>[#xxx] bugfix: gpusort used pgstrom_stair_sum_uint64 incorrectly</li>
+<li>[#xxx] gpusort: negative limit_tuples caused senseless plan</li>
+<li>[#xxx] GpuSort + Limit without GpuJoin reference NULL pointer</li>
+<li>[#xxx] parquetReadArrowTable() didn't consider ARROW_ALIGN to calculate buffer length</li>
+<li>[#xxx] arrow2csv: print IP address if field contains 'pg_type' = 'inet' metadata</li>
+<li>[#xxx] bugfix: arrow_fdw stats_hint with VAR in (...) operator didn't work correctly</li>
+<li>[#xxx] wrong definition of host_mlocation</li>
+<li>[#xxx] bugfix: pickup_outer_referenced() didn't expect expressions in the qub-queries</li>
+<li>[#xxx] bugfix: readArrowFileInfo didn't close the file</li>
+<li>[#xxx] bugfix: allvisfrac of arrow_fdw table may have NaN</li>
+<li>[#xxx] bugfix: EXPLAIN on parquet may reference NULL DSM</li>
+<li>[#xxx] bugfix: parquet cache skip block-write</li>
+<li>[#xxx] bugfix: parquet cache wrongly flushed the block buffer</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../ref_params/" class="btn btn-neutral float-left" title="GUC Parameters"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../release_v6.1/" class="btn btn-neutral float-right" title="PG-Strom v6.1">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../ref_params/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../release_v6.1/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

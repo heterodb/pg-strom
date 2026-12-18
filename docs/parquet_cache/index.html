@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="PG-Strom Development Team" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Parquet Cache - PG-Strom Manual</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="//fonts.googleapis.com/earlyaccess/notosansjp.css" rel="stylesheet" />
+        <link href="//fonts.googleapis.com/css?family=Open+Sans:600,800" rel="stylesheet" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Parquet Cache";
+        var mkdocs_page_input_path = "parquet_cache.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> PG-Strom Manual
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" />
+  </form>
+  [<a href="../ja/parquet_cache/" style="color: #cccccc">Japanese</a> | <strong>English</strong>]
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../install/">Install</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Tutorial</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Basic Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../brin/">BRIN Index</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../partition/">Partitioning</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPU-Sort</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../troubles/">Trouble Shooting</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Advanced Features</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUDirect SQL</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Parquet Cache</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#overview">Overview</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#architecture">Architecture</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#reads-and-writes">Reads and writes</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#cache-management">Cache management</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#configuration">Configuration</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#configure-the-cache-file">Configure the cache file</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#use-parquet-cache-with-foreign-tables">Use Parquet Cache with foreign tables</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#advantages">Advantages</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#the-workloads-well-fit">The workloads well fit</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPU Cache</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../pinned_buffer/">Pinned Inner Buffer</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../fluentd/">connect with Fluentd</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">References</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_types/">Data Types</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_devfuncs/">Functions and Operators</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_sqlfuncs/">SQL Objects</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ref_params/">GUC Parameters</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Release Note</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.2/">PG-Strom v6.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.2/">PG-Strom v5.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.1/">PG-Strom v5.1</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v5.0/">PG-Strom v5.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v3.0/">PG-Strom v3.0</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.3/">PG-Strom v2.3</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.2/">PG-Strom v2.2</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v2.0/">PG-Strom v2.0</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">PG-Strom Manual</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Advanced Features</li>
+      <li class="breadcrumb-item active">Parquet Cache</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="parquet-cache">Parquet Cache</h1>
+<p>This chapter describes Parquet Cache, a PG-Strom feature that accelerates reads from Parquet files.</p>
+<h2 id="overview">Overview</h2>
+<p>When an Arrow_Fdw foreign table is backed by Parquet files, read performance depends primarily on the time spent reading data from storage and the time spent decompressing it.</p>
+<p>Which factor dominates depends on the system configuration. Storage I/O tends to be the bottleneck when read throughput is limited, as when reading remote Parquet files over a network, a common setup in cloud environments. When storage is fast enough, decompression tends to dominate.</p>
+<p>Parquet Cache stores decompressed Parquet data on a local NVMe SSD. The cached data uses the Apache Arrow memory layout and requires no additional preprocessing, so GPU-Direct Storage can transfer it directly from the NVMe SSD to GPU memory.</p>
+<p>This approach addresses both bottlenecks by serving repeat reads from fast local storage and eliminating repeated CPU decompression.</p>
+<h2 id="architecture">Architecture</h2>
+<p>PG-Strom caches the data read by a query <strong>one column (field) at a time within each Parquet row group</strong>. It identifies the source file by its device number, inode number, modification time (<code>mtime</code>), inode change time (<code>ctime</code>), and file size. If any of these attributes changes, lookups no longer match the earlier cache entries.</p>
+<p>For example, suppose columns B and C of a row group are already cached. If the next query references columns A through C, PG-Strom retrieves B and C from the cache and reads and decodes only column A from the source Parquet file. Queries can therefore reuse cached data whenever they reference the same columns in the same row group, even if their SQL statements or filter conditions differ.
+The current implementation reads nested columns such as LIST and STRUCT from the source Parquet file.</p>
+<h3 id="reads-and-writes">Reads and writes</h3>
+<table>
+<thead>
+<tr>
+<th>Cache status of required columns</th>
+<th>GPU scan behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No columns hit</td>
+<td>The CPU reads, decompresses, and decodes the required columns from the source Parquet file and builds column buffers for GPU processing. PG-Strom queues eligible columns for asynchronous cache writes.</td>
+</tr>
+<tr>
+<td>Some columns hit</td>
+<td>PG-Strom loads cached columns into GPU memory. It reads and decodes the remaining columns from the source Parquet file and combines the two sets of columns on the GPU.</td>
+</tr>
+<tr>
+<td>All columns hit</td>
+<td>PG-Strom loads all required columns from the cache into GPU memory, skipping the reads, decompression, and decoding of those columns from the source file.</td>
+</tr>
+</tbody>
+</table>
+<p>The cache file stores uncompressed column buffers in the Apache Arrow memory layout, split into fixed-size blocks. On systems that support GPU-Direct SQL, PG-Strom can transfer these buffers directly from the NVMe SSD to GPU memory. Reads through the virtual file system (VFS) also avoid reading, decompressing, and decoding the cached columns from the source file. PG-Strom may still open the source file or inspect its attributes or metadata on a cache hit.</p>
+<p>Worker threads write to the cache asynchronously using <code>O_DIRECT</code>, bypassing the operating system's page cache. If the number of outstanding write requests reaches its limit or no free blocks are available, PG-Strom skips caching that column.</p>
+<h3 id="cache-management">Cache management</h3>
+<p>PG-Strom keeps the cache index and block allocation metadata in the PostgreSQL instance's shared memory. When free blocks run low, it reclaims blocks using a least recently used (LRU) policy that accounts for both the time of the last access and the number of cache hits. This policy protects entries that are in use or were accessed recently. Restarting PostgreSQL resets the metadata, and the cache is rebuilt from an empty state.</p>
+<h2 id="configuration">Configuration</h2>
+<h3 id="configure-the-cache-file">Configure the cache file</h3>
+<p>On the PostgreSQL server that loads PG-Strom, create a cache directory on a local NVMe SSD. Use a file system that supports <code>O_DIRECT</code> and grant the operating system user that runs PostgreSQL write access to the directory. Create the directory before starting PostgreSQL and use a cache file path dedicated to that instance.</p>
+<p>Add the following settings to <code>postgresql.conf</code> and restart PostgreSQL.</p>
+<pre><code>pg_strom.parquet_cache_path = '/mnt/nvme/pgstrom/pgstrom_parquet.cache'
+pg_strom.parquet_cache_size = '160GB'
+</code></pre>
+<p>When <code>pg_strom.parquet_cache_path</code> is set, PG-Strom opens the cache file at the specified path at startup and resizes it to the configured size. The startup log includes a <code>Parquet cache file [...]</code> message. Parquet Cache is disabled when the path is unset. Size the cache based on the <strong>decoded size</strong> of the columns and row groups you access repeatedly. Allow for unused space within allocated blocks and leave enough free space on the volume.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pg_strom.parquet_cache_path</code></td>
+<td>Unset</td>
+<td>Path to the cache file. Each PostgreSQL instance uses one cache file.</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_size</code></td>
+<td><code>160GB</code></td>
+<td>Size of the cache file. The supported range is <code>32GB</code> to <code>16TB</code>.</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_unitsz</code></td>
+<td><code>2MB</code></td>
+<td>Size of a fixed-size allocation block. Specify a power of two between <code>1MB</code> and <code>256MB</code>. The cache size must exceed 1,000 times the block size.</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_target_usage</code></td>
+<td><code>98</code></td>
+<td>Target percentage of blocks in use when proactively reclaiming blocks.</td>
+</tr>
+<tr>
+<td><code>pg_strom.parquet_cache_max_async_write</code></td>
+<td><code>80</code></td>
+<td>Maximum number of asynchronous write requests, including requests queued or in progress.</td>
+</tr>
+</tbody>
+</table>
+<p>The eviction algorithm has three experimental parameters. <code>pg_strom.parquet_cache_eviction_min_seconds</code> (default 600 seconds) and <code>pg_strom.parquet_cache_eviction_max_seconds</code> (default 7,200 seconds) set the range for the time-since-last-access threshold used to identify eviction candidates. <code>pg_strom.parquet_cache_eviction_bonus</code> (default 2.0) controls how strongly the hit count affects eviction decisions. Changes to all <code>pg_strom.parquet_cache_*</code> settings take effect when PostgreSQL restarts.</p>
+<h3 id="use-parquet-cache-with-foreign-tables">Use Parquet Cache with foreign tables</h3>
+<p>Parquet Cache is enabled by default for Arrow_Fdw foreign tables backed by Parquet files. The following example maps SSBM data stored on NFS to <code>public.lineorder_pq</code>.</p>
+<pre><code class="language-sql">IMPORT FOREIGN SCHEMA lineorder_pq
+  FROM SERVER arrow_fdw INTO public
+  OPTIONS (file '/mnt/nfs/ssbm/lineorder.parquet');
+</code></pre>
+<p>If you omit the <code>parquet_cache</code> foreign table option, the table follows the session setting <code>arrow_fdw.parquet_cache_enabled</code>, which defaults to <code>on</code>. An explicit table option of <code>parquet_cache 'on'</code> or <code>parquet_cache 'off'</code> takes precedence over the session setting. The following example disables caching for this table.</p>
+<pre><code class="language-sql">ALTER FOREIGN TABLE public.lineorder_pq
+  OPTIONS (ADD parquet_cache 'off');
+</code></pre>
+<h2 id="advantages">Advantages</h2>
+<p>The graph below compares query throughput and I/O volume when PG-Strom processes the Star Schema Benchmark (SSBM) fact table <code>lineorder</code> in PostgreSQL heap, Arrow, and Parquet formats. The Parquet files were stored on NFS, while the Parquet Cache and the uncompressed Arrow files were stored on NVMe SSDs on the GPU server. The Parquet queries were run twice.</p>
+<p><img alt="Parquet Cache Benchmark Results" src="../img/parquet_cache_bench.png" /></p>
+<p>The first query in each series (<code>Q1_*</code> through <code>Q4_*</code>) reads the Parquet data from NFS and writes the decoded column data to the local NVMe SSD. Decompressing the Parquet data adds CPU work, so first-query throughput is substantially lower than with Arrow files on the NVMe SSD.</p>
+<p>Later queries in the same series and queries in the second run reuse columns accessed by earlier queries, so PG-Strom reads most of the column data from the local NVMe cache. Once the cache is warm, queries against Parquet files on NFS achieve throughput close to that of queries against Arrow files on the local NVMe SSD.</p>
+<h3 id="the-workloads-well-fit">The workloads well fit</h3>
+<p>Parquet Cache is most effective when Parquet files reside on remote storage or slower disks and queries repeatedly scan or aggregate the same columns over the same time range. In these workloads, the cache reduces both I/O to the source storage and CPU work for decompression. One example is analyzing archived IoT logs by varying the time windows or aggregation criteria while querying the same sensor columns.</p>
+<p>One-off scans and workloads that access substantially different columns or row groups on each query offer little opportunity to reuse cached data after paying the I/O cost of populating the cache. The overall reduction in query time is also smaller when file or row group pruning already keeps reads small, or when joins and aggregations account for most of the execution time.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../arrow_fdw/" class="btn btn-neutral float-left" title="Apache Arrow"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../gpucache/" class="btn btn-neutral float-right" title="GPU Cache">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../arrow_fdw/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../gpucache/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
