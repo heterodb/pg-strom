@@ -110,9 +110,6 @@ static HTAB	   *gpucache_table_sig_htab = NULL;
 static HTAB	   *gpucache_table_desc_htab = NULL;
 static bool		pgstrom_enable_gpucache;			/* GUC */
 static int		pgstrom_gpucache_max_relation_entries;	/* GUC */
-static size_t	pgstrom_gpucache_log_buffer_sz;		/* GUC */
-static int		pgstrom_gpucache_sync_interval;		/* GUC */
-static int		pgstrom_gpucache_sync_threshold;	/* GUC */
 static int	   *gpucache_pipe_read_fdesc = NULL;	/* per-GPU */
 static int	   *gpucache_pipe_write_fdesc = NULL;	/* per-GPU */
 
@@ -2369,8 +2366,6 @@ pgstrom_startup_gpu_cache(void)
 void
 pgstrom_init_gpu_cache(void)
 {
-	static int	__pgstrom_gpucache_log_buffer_sz_mb;
-
 	/* pg_strom.enable_gpucache */
 	DefineCustomBoolVariable("pg_strom.enable_gpucache",
 							 "Enables GPU-Cache as data source for Scan",
@@ -2387,40 +2382,6 @@ pgstrom_init_gpu_cache(void)
 							&pgstrom_gpucache_max_relation_entries,
 							1024,
 							1024,
-							INT_MAX,
-							PGC_POSTMASTER,
-							GUC_NO_SHOW_ALL | GUC_NOT_IN_SAMPLE,
-							NULL, NULL, NULL);
-	/* pg_strom.gpucache_sync_threshold */
-	DefineCustomIntVariable("pg_strom.gpucache_log_buffer_size",
-							"gpucache: log buffer size per GPU",
-							NULL,
-							&__pgstrom_gpucache_log_buffer_sz_mb,
-							512,	/* 512MB */
-							64,		/* 64MB */
-							INT_MAX,
-							PGC_POSTMASTER,
-							GUC_NOT_IN_SAMPLE | GUC_UNIT_MB,
-							NULL, NULL, NULL);
-	pgstrom_gpucache_log_buffer_sz = (size_t)__pgstrom_gpucache_log_buffer_sz_mb << 20;
-	/*  pg_strom.gpucache_sync_interval */
-	DefineCustomIntVariable("pg_strom.gpucache_sync_interval",
-							"gpucache: time to kick update log synchronization in ms",
-							NULL,
-							&pgstrom_gpucache_sync_interval,
-							3000,	/* 3.0sec */
-							500,
-							INT_MAX,
-							PGC_POSTMASTER,
-							GUC_NO_SHOW_ALL | GUC_NOT_IN_SAMPLE,
-							NULL, NULL, NULL);
-	/* pg_strom.gpucache_sync_threshold */
-	DefineCustomIntVariable("pg_strom.gpucache_sync_threshold",
-							"gpucache: size to kick update log synchronization in MB",
-							NULL,
-							&pgstrom_gpucache_sync_threshold,
-							256,	/* 256MB */
-							16,
 							INT_MAX,
 							PGC_POSTMASTER,
 							GUC_NO_SHOW_ALL | GUC_NOT_IN_SAMPLE,

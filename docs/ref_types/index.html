@@ -59,8 +59,6 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../partition/">Partitioning</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../postgis/">PostGIS</a>
-                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPU-Sort</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../troubles/">Trouble Shooting</a>
@@ -71,6 +69,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUDirect SQL</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../parquet_cache/">Parquet Cache</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPU Cache</a>
                   </li>
@@ -93,8 +93,6 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#miscellaneous-types">Miscellaneous types</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#geometry-data-types">Geometry data types</a>
-    </li>
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../ref_devfuncs/">Functions and Operators</a>
@@ -106,6 +104,8 @@
               </ul>
               <p class="caption"><span class="caption-text">Release Note</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.2/">PG-Strom v6.2</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
@@ -236,46 +236,6 @@ Regarding to the 2nd problem, you can extend table's storage option <code>toast_
 <dd>Network address data type</dd>
 <dt><code>cube</code> [length: variable]</dt>
 <dd>Extra data type provided by <code>contrib/cube</code></dd>
-</dl>
-<!--
-## Range data types
-
-
-`int4range` [length: 14bytes]
-:   Range type of 32bit integer
-
-
-
-
-`int8range` [length: 22bytes]
-:   Range type of 64bit integer
-
-
-
-
-`tsrange` [length: 22bytes]
-:   Range type of timestamp data
-
-
-
-
-`tstzrange` [length: 22bytes]
-:   Range type of timestamp with timezone data
-
-
-
-
-`daterange` [length: 14bytes]
-:   Range type of date type
-
--->
-
-<h2 id="geometry-data-types">Geometry data types</h2>
-<dl>
-<dt><code>geometry</code> [length: variable]</dt>
-<dd>Geometry object of PostGIS</dd>
-<dt><code>box2df</code> [length: 16bytes]</dt>
-<dd>2-dimension bounding box (used to GiST-index)</dd>
 </dl>
               
             </div>

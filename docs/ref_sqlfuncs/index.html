@@ -59,8 +59,6 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../partition/">Partitioning</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../postgis/">PostGIS</a>
-                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPU-Sort</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../troubles/">Trouble Shooting</a>
@@ -71,6 +69,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUDirect SQL</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../parquet_cache/">Parquet Cache</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPU Cache</a>
                   </li>
@@ -104,6 +104,8 @@
               </ul>
               <p class="caption"><span class="caption-text">Release Note</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.2/">PG-Strom v6.2</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
@@ -250,12 +252,13 @@ So, <code>pgstrom.device_info</code> system view identifies the target property 
 <p>Arrow_Fdw somehow remembers the metadata (schema definition, data placement, etc.) of an Arrow file that has been referenced once in shared memory, and can improve responsiveness when referencing an Arrow_Fdw foreign table from the next time onwards.</p>
 <p>This function can display statistical information about the metadata cache in shared memory.</p>
 <p>If the metadata cache is insufficient, the reference responsiveness of Arrow_Fdw foreign tables may decrease. In that case, it is necessary to enlarge the metadata cache by increasing <code>arrow_fdw.metadata_cache_size</code>.</p>
-<pre><code>s=# select pgstrom.arrow_fdw_metadata_stats();
+<pre><code>=# select pgstrom.arrow_fdw_metadata_stats();
 
        arrow_fdw_metadata_stats
 
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- { &quot;total_cache_sz&quot; : 536870912, &quot;total_cache_allocated&quot; : 9568256, &quot;total_cache_usage&quot; : 9354072, &quot;num_file_entries&quot; : 2, &quot;cache_usage_efficiency&quot; : 0.977615, &quot;cache_num_blocks&quot; : 4096, &quot;cache_active_blocks&quot; : 73, &quot;cache_free_blocks&quot; : 4023, &quot;cache_used_ratio&quot; : 0.017822 &quot;last_allocate_timestamp&quot; : &quot;2025-03-29 13:24:44.447&quot; }
+ { &quot;total_cache_sz&quot; : 2147483648, &quot;total_cache_allocated&quot; : 251658240, &quot;total_cache_usage&quot; : 48251712, &quot;num_file_entries&quot; : 1920, &quot;cache_usage_efficiency&quot; : 0.191735, &quot;cache_num_blocks&quot; : 16384, &quot;cache_active_blocks&quot;: 1920, &quot;cache_free_blocks&quot; : 14464, &quot;cache_used_ratio&quot; : 0.117188, &quot;last_allocate_timestamp&quot; : &quot;2026-12-14 11:47:16.803&quot;, &quot;metadata_prefetch_nworkers&quot; : 4, &quot;metadata_prefetch_count&quot; : 1920, &quot;metadata_prefetch_length&quot;
+ : 26095296 }
 (1 row)
 </code></pre>
 <p>As in the example above, the statistics are displayed in JSON format, with the meaning of each field as follows:</p>
@@ -304,22 +307,112 @@ So, <code>pgstrom.device_info</code> system view identifies the target property 
 <li>The timestamp when the metadata cache was last cleared</li>
 </ul>
 </li>
+<li>metadata_prefetch_nworkers<ul>
+<li>Number of workers to prefetch metadata of the parquet files</li>
+</ul>
+</li>
+<li>metadata_prefetch_count<ul>
+<li>Total count of the metadata prefetched</li>
+</ul>
+</li>
+<li>metadata_prefetch_length<ul>
+<li>Total length of the metadata prefetched</li>
+</ul>
+</li>
 </ul>
 <dl>
-<dt><code>void pgstrom.arrow_fdw_import_file(text, text, text = null)</code></dt>
-<dd>
-<p>This function tries to import Apache Arrow file, and defines a new foreign table. Its first argument is name of the new foreign table, the second argument is path of the Apache Arrow file, and the optional third argument is the schema name.</p>
-</dd>
-<dd>
-<p>This function is similar to <code>IMPORT FOREIGN SCHEMA</code> statement, but allows to import Apache Arrow files that have wider fields than the limitation of number of columns in PostgreSQL (<code>MaxTupleAttributeNumber</code> = 1664). So, we recommend to use <code>IMPORT FOREIGN SCHEMA</code> statement for most cases.</p>
-</dd>
-<dd>
-<p>The example below shows the steps to import an Apache Arrow file with 2000 of Int16 fields by the <code>pgstrom.arrow_fdw_import_file</code>. The result of <code>\d mytest</code> shows this foreign table has 2000 fields.</p>
-</dd>
-<dd>
-<p>Due to the internal data format of PostgreSQL, it is not possible to read all the columns at once, but possible to read a part of columns like the last example.</p>
-</dd>
+<dt><code>json pgstrom.parquet_cache_info()</code></dt>
+<dd>Displays the properties of Parquet Cache</dd>
 </dl>
+<p>When PG-Strom reads a Parquet file from slow storage, it can cache the decompressed data on a local NVMe SSD to speed up subsequent reads. See the <a href="../parquet_cache/">Parquet Cache</a> chapter for details.</p>
+<p>This function returns Parquet Cache information in JSON format. The fields are described below.</p>
+<ul>
+<li>cache_path<ul>
+<li>Path to the Parquet Cache file. If no path is configured, this is the only field returned and its value is <code>null</code>.</li>
+</ul>
+</li>
+<li>cache_size<ul>
+<li>Configured capacity of the cache file, formatted as a string with a size unit.</li>
+</ul>
+</li>
+<li>block_size<ul>
+<li>Size of one cache allocation block, formatted as a string with a size unit.</li>
+</ul>
+</li>
+<li>hash_nslots<ul>
+<li>Number of slots in the hash table used to look up cache entries.</li>
+</ul>
+</li>
+<li>active_blocks<ul>
+<li>Number of currently allocated cache blocks.</li>
+</ul>
+</li>
+<li>free_blocks<ul>
+<li>Number of free cache blocks currently available for allocation.</li>
+</ul>
+</li>
+<li>active_ratio<ul>
+<li>Percentage of all cache blocks that are allocated (<code>active_blocks / (active_blocks + free_blocks)</code>).</li>
+</ul>
+</li>
+<li>num_cached_chunks<ul>
+<li>Number of currently cached column chunks. Each chunk corresponds to one column in one row group of a Parquet file.</li>
+</ul>
+</li>
+<li>current_actual_usage<ul>
+<li>Space used by the currently cached data, including padding to page boundaries for each data buffer and excluding unused space within allocated blocks. Formatted as a string with a size unit.</li>
+</ul>
+</li>
+<li>cache_usage_ratio<ul>
+<li>Percentage of the allocated block capacity used by cached data (<code>current_actual_usage / (active_blocks * block_size)</code>). Returns <code>null</code> when no blocks are allocated.</li>
+</ul>
+</li>
+<li>total_alloc_nblocks<ul>
+<li>Cumulative number of blocks allocated to chunks successfully written to the cache.</li>
+</ul>
+</li>
+<li>delta_alloc_nblocks<ul>
+<li>Increase in <code>total_alloc_nblocks</code> since the previous statistics call.</li>
+</ul>
+</li>
+<li>total_evict_nblocks<ul>
+<li>Cumulative number of blocks reclaimed by evicting cache entries.</li>
+</ul>
+</li>
+<li>delta_evict_nblocks<ul>
+<li>Increase in <code>total_evict_nblocks</code> since the previous statistics call.</li>
+</ul>
+</li>
+<li>total_lookup_caches<ul>
+<li>Cumulative number of column-chunk cache lookups, including both hits and misses.</li>
+</ul>
+</li>
+<li>delta_lookup_caches<ul>
+<li>Increase in <code>total_lookup_caches</code> since the previous statistics call.</li>
+</ul>
+</li>
+<li>total_hit_caches<ul>
+<li>Cumulative number of cache lookups that found a column chunk ready to read.</li>
+</ul>
+</li>
+<li>delta_hit_caches<ul>
+<li>Increase in <code>total_hit_caches</code> since the previous statistics call.</li>
+</ul>
+</li>
+</ul>
+<!--
+非推奨関数
+
+`void pgstrom.arrow_fdw_import_file(text, text, text = null)`
+
+
+: This function tries to import Apache Arrow file, and defines a new foreign table. Its first argument is name of the new foreign table, the second argument is path of the Apache Arrow file, and the optional third argument is the schema name.
+: This function is similar to `IMPORT FOREIGN SCHEMA` statement, but allows to import Apache Arrow files that have wider fields than the limitation of number of columns in PostgreSQL (`MaxTupleAttributeNumber` = 1664). So, we recommend to use `IMPORT FOREIGN SCHEMA` statement for most cases.
+: The example below shows the steps to import an Apache Arrow file with 2000 of Int16 fields by the `pgstrom.arrow_fdw_import_file`. The result of `\d mytest` shows this foreign table has 2000 fields.
+: Due to the internal data format of PostgreSQL, it is not possible to read all the columns at once, but possible to read a part of columns like the last example.
+
+
+
 <pre><code>=# select pgstrom.arrow_fdw_import_file('mytest', '/tmp/wide2000.arrow');
  arrow_fdw_import_file
 -----------------------
@@ -361,6 +454,9 @@ ERROR:  target lists can have at most 1664 entries
    219 |   219 |   219
 (3 rows)
 </code></pre>
+
+-->
+
 <h2 id="gpu-cache">GPU Cache</h2>
 <dl>
 <dt><code>trigger pgstrom.gpucache_sync_trigger()</code></dt>
@@ -382,36 +478,6 @@ ERROR:  target lists can have at most 1664 entries
 <dd></dd>
 <dd>It resets the corrupted GPU Cache to the <code>not_built</code> state, so that it is rebuilt on the next reference or update.</dd>
 </dl>
-<!--
-##HyperLogLog Functions
-
-`bigint pg_catalog.hll_count(TYPE)`
-: 
-: An aggregate function to estimate cardinarity of the key value, using HyperLogLog algorithm.
-: 
-: `TYPE` is any of `int1`, `int2`, `int4`, `int8`, `numeric`, `date`, `time`, `timetz`, `timestamp`, `timestamptz`, `bpchar`, `text`, or `uuid`.
-: 
-: See HyperLogLog for more details of [HyperLogLog](hll_count.md) functionality of PG-Strom.
-
-`bytea pg_catalog.hll_sketch(TYPE)`
-: 
-: An aggregate function to build HLL Sketch, used for HyperLogLog algorithm, then return as `bytea` datum.
-: 
-: `TYPE` is any of `int1`, `int2`, `int4`, `int8`, `numeric`, `date`, `time`, `timetz`, `timestamp`, `timestamptz`, `bpchar`, `text`, or `uuid`.
-
-`bigint pg_catalog.hll_merge(bytea)`
-: 
-: An aggregate function that estimate cardinarity of the key values that are the source of the supplied HLL Sketch.
-
-`bytea pg_catalog.hll_combine(bytea)`
-: 
-: An aggregate function that combines multiple HLL Sketches, then returns a consolicated HLL Sketch. It is expected to transform HLL Sketch of weekly data to monthly data, for example.
-
-`int4[] pg_catalog.hll_sketch_histogram(bytea)`
-: 
-: A function to generate a histogram based on the register values of the supplied HLL Sketch. This is not an aggregate function. It expects to visualize the contents of HLL Sketch generated by `hll_sketch()` and so on.
--->
-
 <h2 id="test-data-generator">Test Data Generator</h2>
 <dl>
 <dt><code>void pgstrom.random_setseed(int)</code></dt>
@@ -422,13 +488,13 @@ ERROR:  target lists can have at most 1664 entries
 <dd>It generates random data in <code>float</code> type within the range.</dd>
 <dt><code>date pgstrom.random_date(float=0.0, date='2015-01-01', date='2025-12-31')</code></dt>
 <dd>It generates random data in <code>date</code> type within the range.</dd>
-<dt><code>time pgstrom.random_time(float=0.0, time='00:00:00', time='23:59:59')</code></dt>
+<dt><code>time pgstrom.random_time(float=0.0, time='00:00:00', time='23:59:59.999999')</code></dt>
 <dd>It generates random data in <code>time</code> type within the range.</dd>
-<dt><code>timetz pgstrom.random_timetz(float=0.0, time='00:00:00', time='23:59:59')</code></dt>
+<dt><code>timetz pgstrom.random_timetz(float=0.0, time='00:00:00', time='23:59:59.999999')</code></dt>
 <dd>It generates random data in <code>timetz</code> type within the range.</dd>
 <dt><code>timestamp pgstrom.random_timestamp(float=0.0, timestamp='2015-01-01', timestamp='2025-01-01')</code></dt>
 <dd>It generates random data in <code>timestamp</code> type within the range.</dd>
-<dt><code>macaddr pgstrom.random_macaddr(float=0.0, macaddr='ab:cd:00:00:00', macaddr='ab:cd:ff:ff:ff:ff')</code></dt>
+<dt><code>macaddr pgstrom.random_macaddr(float=0.0, macaddr='ab:cd:00:00:00:00', macaddr='ab:cd:ff:ff:ff:ff')</code></dt>
 <dd>It generates random data in <code>macaddr</code> type within the range.</dd>
 <dt><code>inet pgstrom.random_inet(float=0.0, inet='192.168.0.1/16')</code></dt>
 <dd>It generates random data in <code>inet</code> type within the range.</dd>

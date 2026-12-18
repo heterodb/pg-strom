@@ -59,8 +59,6 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../partition/">Partitioning</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../postgis/">PostGIS</a>
-                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPU-Sort</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../troubles/">Trouble Shooting</a>
@@ -71,6 +69,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUDirect SQL</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../parquet_cache/">Parquet Cache</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPU Cache</a>
                   </li>
@@ -89,7 +89,7 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">GUC Parameters</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#enablesdisables-a-particular-feature">Enables/disables a particular feature</a>
+    <li class="toctree-l2"><a class="reference internal" href="#feature-controls">Feature Controls</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#optimizer-configuration">Optimizer Configuration</a>
     </li>
@@ -99,15 +99,21 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#arrow_fdw-configuration">Arrow_Fdw Configuration</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#gpu-cache-configuration">GPU Cache configuration</a>
+    <li class="toctree-l2"><a class="reference internal" href="#parquet-cache-configuration">Parquet Cache Configuration</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#gpu-cache-configuration">GPU Cache Configuration</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#gpu-device-configuration">GPU Device Configuration</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#developers-configurations">Developer's Configurations</a>
     </li>
     </ul>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Release Note</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.2/">PG-Strom v6.2</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
@@ -152,38 +158,33 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="guc-parameters">GUC Parameters</h1>
-<p>This session introduces PG-Strom's configuration parameters.</p>
-<h2 id="enablesdisables-a-particular-feature">Enables/disables a particular feature</h2>
+<p>This chapter describes PG-Strom configuration parameters.</p>
+<h2 id="feature-controls">Feature Controls</h2>
 <dl>
-<dt><code>pg_strom.enabled</code> [type: <code>bool</code> / default: <code>on]</code></dt>
-<dd>Enables/disables entire PG-Strom features at once</dd>
-<dt><code>pg_strom.enable_gpuscan</code> [type: <code>bool</code> / default: <code>on]</code></dt>
+<dt><code>pg_strom.enabled</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
+<dd>Controls whether the planner generates PG-Strom paths.</dd>
+<dt><code>pg_strom.enable_gpuscan</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
 <dd>Enables/disables GpuScan</dd>
-<dt><code>pg_strom.enable_gpuhashjoin</code> [type: <code>bool</code> / default: <code>on]</code></dt>
+<dt><code>pg_strom.enable_gpuhashjoin</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
 <dd>Enables/disables JOIN by GpuHashJoin</dd>
-<dt><code>pg_strom.enable_gpugistindex</code> [type: <code>bool</code> / default: <code>on]</code></dt>
-<dd>Enables/disables JOIN by GpuGiSTIndex</dd>
-<dt><code>pg_strom.enable_gpujoin</code> [type: <code>bool</code> / default: <code>on]</code></dt>
-<dd>Enables/disables entire GpuJoin features (including GpuHashJoin and GpuGiSTIndex)</dd>
-<dt><code>pg_strom.enable_gpupreagg</code> [type: <code>bool</code> / default: <code>on]</code></dt>
+<dt><code>pg_strom.enable_gpujoin</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
+<dd>Enables or disables generation of GpuJoin paths.</dd>
+<dt><code>pg_strom.enable_gpupreagg</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
 <dd>Enables/disables GpuPreAgg</dd>
-<dt><code>pg_strom.enable_gpusort</code> [type: <code>bool</code> / default: <code>on]</code></dt>
-<dd>Enables/disables GPU-Sort</dd>
-<dd>Check (here)[gpusort.md] to know the detail of GPU-Sort.</dd>
-<dt><code>pg_strom.enable_numeric_aggfuncs</code> [type: <code>bool</code> / default: <code>on]</code></dt>
+<dt><code>pg_strom.enable_gpusort</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
+<dd>Controls sorting with GPU-Sort. See <a href="../gpusort/">GPU-Sort</a> for details.</dd>
+<dt><code>pg_strom.enable_numeric_aggfuncs</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
 <dd>Enables/disables support of aggregate function that takes <code>numeric</code> data type.</dd>
 <dd>Note that aggregated function at GPU mapps <code>numeric</code> data type to 128bit fixed-point variable, so it raises an error if you run the aggregate functions with extremely large or highly-precise values. You can turn off this configuration to enforce the aggregate functions being operated by CPU.</dd>
-<dt><code>pg_strom.enable_brin</code> [type: <code>bool</code> / default: <code>on]</code></dt>
+<dt><code>pg_strom.enable_brin</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
 <dd>Enables/disables BRIN index support on tables scan</dd>
-<dt><code>pg_strom.cpu_fallback</code> [type: <code>enum</code> / default: <code>notice</code>]</dt>
-<dd>Controls whether it actually run CPU fallback operations, if GPU program returned "CPU ReCheck Error"</dd>
-<dd><code>notice</code> ... Runs CPU fallback operations with notice message</dd>
-<dd><code>on</code>, <code>true</code> ... Runs CPU fallback operations with no message output</dd>
-<dd><code>off</code>, <code>false</code> ... Disabled CPU fallback operations with an error</dd>
-<dt><code>pg_strom.regression_test_mode</code> [type: <code>bool</code> / default: <code>off]</code></dt>
-<dd>It disables some <code>EXPLAIN</code> command output that depends on software execution platform, like GPU model name. It avoid "false-positive" on the regression test, so use usually don't tough this configuration.</dd>
-<dt><code>pg_strom.explain_developer_mode</code> [型: <code>bool</code> / 初期値: <code>off]</code></dt>
-<dd>Among the various information displayed by EXPLAIN VERBOSE, this option displays information that is useful for developers. Since this information is cumbersome for general users and DB administrators, we recommend that you usually leave it at the default value.</dd>
+<dt><code>pg_strom.cpu_fallback</code> [type: <code>enum</code> / default: <code>off</code>]</dt>
+<dd>Controls how PG-Strom responds when GPU execution requests a CPU recheck.</dd>
+<dd><code>off</code> (<code>false</code>, <code>no</code>, <code>0</code>) raises an error. <code>notice</code> retries on the CPU and reports the fallback at <code>NOTICE</code> level. <code>on</code> (<code>true</code>, <code>yes</code>, <code>1</code>) also retries and reports it at <code>DEBUG2</code> level.</dd>
+<dt><code>pg_strom.regression_test_mode</code> [type: <code>bool</code> / default: <code>off</code>]</dt>
+<dd>It disables some <code>EXPLAIN</code> command output that depends on software execution platform, like GPU model name. This keeps environment-specific details out of regression test output.</dd>
+<dt><code>pg_strom.enable_select_into_direct</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
+<dd>Allows PG-Strom to write results directly to the destination table for eligible <code>SELECT INTO</code> and <code>CREATE TABLE AS</code> statements. The destination must be a temporary or <code>UNLOGGED</code> heap table, and CPU fallback must be disabled.</dd>
 </dl>
 <h2 id="optimizer-configuration">Optimizer Configuration</h2>
 <dl>
@@ -192,38 +193,32 @@
 <dt><code>pg_strom.gpu_tuple_cost</code> [type: <code>real</code> / default: <code>DEFAULT_CPU_TUPLE_COST</code>]</dt>
 <dd>Cost value to send tuples to, or receive tuples from GPU for each.</dd>
 <dt><code>pg_strom.gpu_operator_cost</code> [type: <code>real</code> / default: <code>DEFAULT_CPU_OPERATOR_COST / 16</code>]</dt>
-<dd>Cost value to process an expression formula on GPU. If larger value than <code>cpu_operator_cost</code> is configured, no chance to choose PG-Strom towards any size of tables</dd>
-<dt><code>pg_strom.enable_partitionwise_gpujoin</code> [type: <code>bool</code> / default: <code>on]</code></dt>
-<dd>Enables/disables whether GpuJoin is pushed down to the partition children.</dd>
-<dt><code>pg_strom.enable_partitionwise_gpupreagg</code> [type: <code>bool</code> / default: <code>on]</code></dt>
-<dd>Enables/disables whether GpuPreAgg is pushed down to the partition children.</dd>
-<dt><code>pg_strom.pinned_inner_buffer_threshold</code> [type: <code>int</code> / 初期値: <code>0</code>]</dt>
-<dd>If the INNER table of GpuJoin is either GpuScan or GpuJoin, and the estimated size of its processing result is larger than this configured value, the result is retained on the GPU device without being returned to the CPU, and then reused as a part of the INNER buffer of the subsequent GpuJoin.</dd>
-<dd>If the configured value is <code>0</code>, this function will be disabled.</dd>
+<dd>Estimated cost of evaluating an expression on the GPU. The planner uses the ratio of this value to the CPU operator cost when costing GPU expression evaluation.</dd>
+<dt><code>pg_strom.enable_partitionwise_gpujoin</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
+<dd>Controls whether the planner generates GpuJoin paths for partitioned tables. Setting it to <code>off</code> suppresses GpuJoin paths with a partitioned table scan.</dd>
+<dt><code>pg_strom.enable_partitionwise_gpupreagg</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
+<dd>Controls whether the planner generates GpuPreAgg paths for partitioned inputs.</dd>
+<dt><code>pg_strom.pinned_inner_buffer_threshold</code> [type: <code>int</code> / default: <code>0</code>]</dt>
+<dd>Minimum estimated buffer size, in MB, for retaining the result of a GpuScan or GpuJoin on the GPU as the inner buffer of a subsequent GpuJoin. A value of <code>0</code> disables this optimization.</dd>
 <dt><code>pg_strom.pinned_inner_buffer_partition_size</code> [type: <code>int</code> / default: auto]</dt>
-<dd>When using Pinned Inner Buffer with GPU-Join, if the buffer size exceeds the threshold specified by this parameter, it will attempt to split the buffer into multiple pieces. This parameter is automatically set to about 70% to 80% of the GPU memory, and usually does not need to be specified by the user.</dd>
-<dd>Check (here)[http://buri.heterodb.in/operations/#inner-pinned-buffer-of-gpujoin] for more information.</dd>
-<dt><code>pg_strom.extra_ereport_level</code> [type: <code>int</code> / default: auto]</dt>
-<dd>Specifies the error level reported by the heterodb-extra module from 0 to 2.</dd>
-<dd>The initial value is set by the value of the environment variable <code>HETERODB_EXTRA_EREPORT_LEVEL</code>, and if not set, it will be <code>0</code>.</dd>
+<dd>Target partition size in MB when splitting a pinned inner buffer. The default uses the smallest device memory capacity among the available GPUs. For capacities of 20 GiB or more, it uses <code>(capacity − 6 GiB) × 0.9</code>. For smaller capacities, it uses <code>capacity × 0.75</code>. The result is rounded down to a whole MiB with a minimum of 1 GiB.</dd>
+<dd>See <a href="../pinned_buffer/">Pinned Inner Buffer</a> for details.</dd>
 </dl>
 <h2 id="executor-configuration">Executor Configuration</h2>
 <dl>
-<dt><code>pg_strom.max_async_tasks</code> [type: <code>int</code> / default: <code>12</code>]</dt>
-<dd>Max number of asynchronous taks PG-Strom can submit to the GPU execution queue, and is also the number of GPU Service worker threads.</dd>
+<dt><code>pg_strom.max_async_tasks</code> [type: <code>int</code> / default: <code>16</code>]</dt>
+<dd>Limits command submission on each connection to GPU Service based on the combined number of running commands and completed commands awaiting retrieval. GPU Service also uses this value as its target number of execution worker threads per GPU. The range is <code>1</code> to <code>256</code>, and the setting is shared across the PostgreSQL instance.</dd>
 </dl>
 <h2 id="gpudirect-sql-configuration">GPUDirect SQL Configuration</h2>
 <dl>
-<dt><code>pg_strom.gpudirect_driver</code> [type: <code>text</code>]</dt>
-<dd>It shows the driver software name of GPUDirect SQL (read-only).</dd>
-<dd>Either <code>cufile</code>, <code>nvme-strom</code> or <code>vfs</code></dd>
-<dt><code>pg_strom.gpudirect_enabled</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
-<dd>Enables/disables GPUDirect SQL feature.</dd>
+<dt><code>pg_strom.gpudirect_driver</code> [type: <code>enum</code> / default: environment-dependent]</dt>
+<dd>Selects the GPU-Direct SQL driver at server startup. The possible values are <code>cufile</code>, <code>nvme_strom</code>, and <code>vfs</code>. Available choices depend on the drivers provided by HeteroDB Extra. The first available value in that order is the default.</dd>
+<dt><code>pg_strom.gpudirect_enabled</code> [type: <code>bool</code> / default: environment-dependent]</dt>
+<dd>Enables or disables GPU-Direct SQL. The default is <code>on</code> when a supported GPU is available and <code>off</code> otherwise.</dd>
 <dt><code>pg_strom.gpu_direct_seq_page_cost</code> [type: <code>real</code> / default: <code>DEFAULT_SEQ_PAGE_COST / 4</code>]</dt>
 <dd>The cost of scanning a table using GPU-Direct SQL, instead of the <code>seq_page_cost</code>, when the optimizer calculates the cost of an execution plan.</dd>
-<dt><code>pg_strom.gpudirect_threshold</code> [type: <code>int</code> / default: auto]</dt>
-<dd>Controls the table-size threshold to invoke GPUDirect SQL feature.</dd>
-<dd>The default is auto configuration; a threshold calculated by the system physical memory size and <code>shared_buffers</code> configuration.</dd>
+<dt><code>pg_strom.gpudirect_threshold</code> [type: <code>int</code> / default: <code>2GB</code>]</dt>
+<dd>Minimum estimated heap table size for considering GPU-Direct SQL. Values without a unit are interpreted as kB. Arrow_Fdw uses a separate eligibility check.</dd>
 <dt><code>pg_strom.manual_optimal_gpus</code> [type: <code>text</code> / default: none]</dt>
 <dd>It manually configures the closest GPU for the target storage volumn, like NVME device or NFS volume.</dd>
 <dd>Its format string is: <code>{&lt;nvmeX&gt;|/path/to/tablespace}=gpuX[:gpuX...]</code>. It describes relationship between the closest GPU and NVME device or tablespace directory path. It accepts multiple configurations separated by comma character.</dd>
@@ -246,18 +241,45 @@
 <dd>
 <p>Automatic configuration is often sufficient for local NVME-SSD drives, however, you should manually configure the closest GPU for NVME-oF or NFS-over-RDMA volumes.</p>
 </dd>
+<dt><code>pg_strom.gpu_selection_policy</code> [type: <code>text</code> / default: <code>optimal</code>]</dt>
+<dd>GPU selection policy for storage reads. The accepted values are <code>optimal</code>, <code>numa</code>, and <code>system</code>.</dd>
 </dl>
 <h2 id="arrow_fdw-configuration">Arrow_Fdw Configuration</h2>
 <dl>
 <dt><code>arrow_fdw.enabled</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
-<dd>By adjustment of estimated cost value, it turns on/off Arrow_Fdw. Note that only Foreign Scan (Arrow_Fdw) can scan on Arrow files, if GpuScan is not capable to run on.</dd>
+<dd>Controls how the planner costs Arrow_Fdw Foreign Scan paths. These paths remain available for reading Arrow or Parquet files when the setting is <code>off</code>.</dd>
 <dt><code>arrow_fdw.stats_hint_enabled</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
-<dd>When Arrow file has min/max statistics, this parameter controls whether unnecessary record-batches shall be skipped, or not.</dd>
+<dd>Controls whether min/max statistics are used to skip Arrow record batches or Parquet row groups that cannot match the query predicates.</dd>
 <dt><code>arrow_fdw.metadata_cache_size</code> [type: <code>int</code> / default: <code>512MB</code>]</dt>
-<dd>Size of shared memory to cache metadata of Arrow files.</dd>
-<dd>Once consumption of the shared memory exceeds this value, the older metadata shall be released based on LRU.</dd>
+<dd>Size of the shared memory cache for Arrow and Parquet file metadata. The minimum is <code>32MB</code>, and changes require a PostgreSQL restart.</dd>
+<dt><code>arrow_fdw.metadata_prefetch_nworkers</code> [type: <code>int</code> / default: <code>4</code>]</dt>
+<dd>[EXPERIMENTAL] Number of worker threads for metadata prefetching. The accepted range is <code>0</code> to <code>100</code>, where <code>0</code> disables prefetching. Set this at server startup.</dd>
+<dt><code>arrow_fdw.parquet_parallel_read_threshold</code> [type: <code>int</code> / default: <code>8</code>]</dt>
+<dd>Minimum number of columns to read before using the thread pool for Parquet reads. Set to <code>-1</code> to disable it or <code>0</code> to use it for all eligible reads.</dd>
 </dl>
-<h2 id="gpu-cache-configuration">GPU Cache configuration</h2>
+<h2 id="parquet-cache-configuration">Parquet Cache Configuration</h2>
+<dl>
+<dt><code>pg_strom.parquet_cache_path</code> [type: <code>text</code> / default: unset]</dt>
+<dd>Path to the Parquet Cache file. Parquet Cache is disabled when this setting is unset. Set this at server startup.</dd>
+<dt><code>pg_strom.parquet_cache_size</code> [type: <code>int</code> / default: <code>160GB</code>]</dt>
+<dd>Configured capacity of the cache file. The range is <code>32GB</code> to <code>16TB</code>, and values without a unit are interpreted as MB. The capacity must exceed 1,000 allocation blocks. Set this at server startup.</dd>
+<dt><code>arrow_fdw.parquet_cache_enabled</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
+<dd>Controls whether GPU Parquet reads use Parquet Cache when a cache file is configured for the instance. This setting can be changed per session.</dd>
+<dt><code>pg_strom.parquet_cache_unitsz</code> [type: <code>int</code> / default: <code>2MB</code>]</dt>
+<dd>Allocation block size in the cache file. Specify a power of two in MB between <code>1MB</code> and <code>256MB</code>.</dd>
+<dt><code>pg_strom.parquet_cache_eviction_min_seconds</code> [type: <code>real</code> / default: <code>600</code>]</dt>
+<dd>Lower bound, in seconds, for the randomly selected age threshold used to identify eviction candidates. Set this at server startup.</dd>
+<dt><code>pg_strom.parquet_cache_eviction_max_seconds</code> [type: <code>real</code> / default: <code>7200</code>]</dt>
+<dd>Upper bound, in seconds, for the age threshold used to identify eviction candidates. Set this at server startup.</dd>
+<dt><code>pg_strom.parquet_cache_eviction_bonus</code> [type: <code>real</code> / default: <code>2.0</code>]</dt>
+<dd>Experimental factor that delays eviction based on cache hit history. In v6.2, the product of this factor and the bonus counter is interpreted in milliseconds. Set this at server startup.</dd>
+<dt><code>pg_strom.parquet_cache_target_usage</code> [type: <code>real</code> / default: <code>98.0</code>]</dt>
+<dd>Target percentage of allocated blocks during idle maintenance. The accepted range is <code>80.0</code> to <code>100.0</code>.</dd>
+<dt><code>pg_strom.parquet_cache_max_async_write</code> [type: <code>int</code> / default: <code>80</code>]</dt>
+<dd>Maximum number of pending and running asynchronous cache write tasks combined. When this limit is reached, new cache write requests are skipped.</dd>
+</dl>
+<p>Set <code>pg_strom.parquet_cache_unitsz</code>, <code>pg_strom.parquet_cache_target_usage</code>, and <code>pg_strom.parquet_cache_max_async_write</code> in the PostgreSQL configuration file and apply changes by restarting the server. The v6.2 definitions do not correctly enforce the startup-only restriction for these settings.</p>
+<h2 id="gpu-cache-configuration">GPU Cache Configuration</h2>
 <dl>
 <dt><code>pg_strom.enable_gpucache</code> [type: <code>bool</code> / default: <code>on</code>]</dt>
 <dd>Controls whether search/analytic query tries to use GPU Cache.</dd>
@@ -265,55 +287,48 @@
 <dt><code>pg_strom.gpucache_max_relation_entries</code> [type: <code>int</code> / default: <code>1024</code>]</dt>
 <dd>The maximum number of tables that GPU Cache can be configured. Usually, no need to change from the default.</dd>
 <dd>This parameter can be set only at the PostgreSQL startup.</dd>
+<dt><code>pg_strom.gpucache_log_buffer_size</code> [type: <code>int</code> / default: <code>512MB</code>]</dt>
+<dd>Startup parameter registered for the update log buffer size per GPU. The v6.2 execution code does not use this value.</dd>
+<dt><code>pg_strom.gpucache_sync_interval</code> [type: <code>int</code> / default: <code>3000</code>]</dt>
+<dd>Startup parameter registered for the update log synchronization interval in milliseconds. The v6.2 execution code does not use this value.</dd>
+<dt><code>pg_strom.gpucache_sync_threshold</code> [type: <code>int</code> / default: <code>256</code>]</dt>
+<dd>Startup parameter registered for the update log synchronization size threshold in MB. The v6.2 execution code does not use this value.</dd>
 </dl>
 <h2 id="gpu-device-configuration">GPU Device Configuration</h2>
 <dl>
 <dt><code>pg_strom.gpu_mempool_segment_sz</code> [type: <code>int</code> / default: <code>1GB</code>]</dt>
 <dd>The segment size when GPU Service allocates GPU device memory for the memory pool.</dd>
 <dd>GPU device memory allocation is a relatively heavy process, so it is recommended to use memory pools to reuse memory.</dd>
-<dt><code>pg_strom.gpu_mempool_max_ratio</code> [type: <code>real</code> / default: <code>50%</code>]</dt>
-<dd>It specifies the percentage of device memory that can be used for the GPU device memory memory pool.</dd>
-<dd>It works to suppress excessive GPU device memory consumption by the memory pool and ensure sufficient working memory.</dd>
-<dt><code>pg_strom.gpu_mempool_min_ratio</code> [type: <code>real</code> / default: <code>5%</code>]</dt>
-<dd>It specify the percentage of GPU device memory that is preserved as the memory pool segment, and remained even after memory usage.</dd>
-<dd>By maintaining a minimum memory pool, the next query can be executed quickly.</dd>
-<dt><code>pg_strom.gpu_mempool_release_delay</code> [type: <code>int</code> / default: <code>5000</code>]</dt>
-<dd>GPU Service does not release a segment of a memory pool immediately, even if it becomes empty. When the time specified by this parameter (in milliseconds) has elapsed since the segment was last used, it is released and returned to the system.</dd>
-<dd>By inserting a certain delay, you can reduce the frequency of GPU device memory allocation/release.</dd>
-<dt><code>pg_strom.cuda_toolkit_basedir</code> [type: <code>text</code> / default: <code>/usr/local/cuda</code>]</dt>
-<dd>PG-Strom uses the CUDA Toolkit to build GPU code on its start-up. Specify the installation path of the CUDA Toolkit to be used at that time. Normally, the CUDA toolkit is installed under <code>/usr/local/cuda</code>, but if you want to use a different directory, you can change the setting with this parameter.</dd>
-<dt><code>pg_strom.cuda_stack_limit</code> [type: <code>int</code> / default: <code>32</code>]</dt>
-<dd>When PG-Strom executes SQL workloads on the GPU, it automatically configures the size of the stack space used by GPU threads depending on the complexity of the processing. For example, it allocates a relatively large stack for PostGIS functions or expressions that include recursive calls.</dd>
-<dd>This parameter specifies the upper limit in kB in that case.</dd>
+<dt><code>pg_strom.gpu_mempool_max_ratio</code> [type: <code>real</code> / default: <code>0.50</code>]</dt>
+<dd>Limits the I/O-mapped memory pool to a fraction of the GPU's total device memory. A value of <code>0.50</code> means 50%.</dd>
+<dt><code>pg_strom.gpu_mempool_min_ratio</code> [type: <code>real</code> / default: <code>0.05</code>]</dt>
+<dd>Sets the threshold for shrinking a memory pool as a fraction of the GPU's total device memory. The threshold applies separately to the I/O-mapped and CUDA managed memory pools.</dd>
+<dt><code>pg_strom.gpu_mempool_release_delay</code> [type: <code>int</code> / default: <code>5000ms</code>]</dt>
+<dd>Minimum time an empty segment must remain idle before pool maintenance can release it. Values without a unit are interpreted as milliseconds.</dd>
+<dt><code>pg_strom.cuda_toolkit_basedir</code> [type: <code>text</code> / default: build-time CUDA_PATH]</dt>
+<dd>CUDA Toolkit installation directory used to inspect or build GPU code. Changes require a PostgreSQL restart.</dd>
+<dt><code>pg_strom.cuda_stack_limit</code> [type: <code>int</code> / default: <code>32kB</code>]</dt>
+<dd>Upper limit on the adaptive CUDA stack size per GPU thread. Values without a unit are interpreted as kB. Changes require a PostgreSQL restart.</dd>
 <dt><code>pg_strom.cuda_visible_devices</code> [type: <code>text</code> / default: <code>null</code>]</dt>
-<dd>List of GPU device numbers in comma separated, if you want to recognize particular GPUs on PostgreSQL startup.</dd>
-<dd>It is equivalent to the environment variable <code>CUDAVISIBLE_DEVICES</code></dd>
+<dd>Comma-separated list of GPU device identifiers to make visible at PostgreSQL startup.</dd>
+<dd>It is equivalent to the environment variable <code>CUDA_VISIBLE_DEVICES</code></dd>
 </dl>
-<!--
-## DPU related configurations
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
--->
+<h2 id="developers-configurations">Developer's Configurations</h2>
+<dl>
+<dt><code>pg_strom.explain_developer_mode</code> [型: <code>bool</code> / 初期値: <code>off</code>]</dt>
+<dd>Among the various information displayed by EXPLAIN VERBOSE, this option displays information that is useful for developers. Since this information is cumbersome for general users and DB administrators, we recommend that you usually leave it at the default value.</dd>
+<dt><code>pg_strom.extra_ereport_level</code> [type: <code>int</code> / default: auto]</dt>
+<dd>Specifies the error level reported by the heterodb-extra module from 0 to 2.</dd>
+<dd>The initial value is set by the value of the environment variable <code>HETERODB_EXTRA_EREPORT_LEVEL</code>, and if not set, it will be <code>0</code>.</dd>
+<dt><code>pg_strom.debug_xpujoinpath</code> [type: <code>bool</code> / default: <code>off</code>]</dt>
+<dd>Enables developer debugging output for GpuJoin path generation.</dd>
+</dl>
               
             </div>
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
         <a href="../ref_sqlfuncs/" class="btn btn-neutral float-left" title="SQL Objects"><span class="icon icon-circle-arrow-left"></span> Previous</a>
-        <a href="../release_v6.1/" class="btn btn-neutral float-right" title="PG-Strom v6.1">Next <span class="icon icon-circle-arrow-right"></span></a>
+        <a href="../release_v6.2/" class="btn btn-neutral float-right" title="PG-Strom v6.2">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
   <hr/>
@@ -339,7 +354,7 @@
       <span><a href="../ref_sqlfuncs/" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
-      <span><a href="../release_v6.1/" style="color: #fcfcfc">Next &raquo;</a></span>
+      <span><a href="../release_v6.2/" style="color: #fcfcfc">Next &raquo;</a></span>
     
   </span>
 </div>

@@ -59,8 +59,6 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../partition/">パーティション</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../postgis/">GPU版PostGIS</a>
-                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPUソート</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../troubles/">トラブルシューティング</a>
@@ -71,6 +69,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUダイレクトSQL</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../parquet_cache/">Parquetキャッシュ</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPUキャッシュ</a>
                   </li>
@@ -99,15 +99,21 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#arrow_fdw">Arrow_Fdw関連の設定</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#parquet-cache">Parquet Cacheの設定</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#gpu">GPUキャッシュの設定</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#gpu_1">GPUデバイスに関連する設定</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#_4">開発者向けの設定</a>
     </li>
     </ul>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">リリースノート</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.2/">PG-Strom v6.2</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
@@ -155,35 +161,30 @@
 <p>本節ではPG-Stromの提供する設定パラメータについて説明します。</p>
 <h2 id="_1">機能単位の有効化/無効化</h2>
 <dl>
-<dt><code>pg_strom.enabled</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
-<dd>PG-Strom機能全体を一括して有効化/無効化する。</dd>
-<dt><code>pg_strom.enable_gpuscan</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
+<dt><code>pg_strom.enabled</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
+<dd>プランナがPG-Stromの実行パスを生成するかどうかを制御します。</dd>
+<dt><code>pg_strom.enable_gpuscan</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
 <dd>GpuScanによるスキャンを有効化/無効化する。</dd>
-<dt><code>pg_strom.enable_gpuhashjoin</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
+<dt><code>pg_strom.enable_gpuhashjoin</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
 <dd>GpuHashJoinによるJOINを有効化/無効化する。</dd>
-<dt><code>pg_strom.enable_gpugistindex</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
-<dd>GpuGiSTIndexによるJOINを有効化/無効化する。</dd>
-<dt><code>pg_strom.enable_gpujoin</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
-<dd>GpuJoinによるJOINを一括で有効化/無効化する。（GpuHashJoinとGpuGiSTIndexを含む）</dd>
-<dt><code>pg_strom.enable_gpupreagg</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
+<dt><code>pg_strom.enable_gpujoin</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
+<dd>GpuJoinの実行パスの生成を有効化または無効化します。</dd>
+<dt><code>pg_strom.enable_gpupreagg</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
 <dd>GpuPreAggによる集約処理を有効化/無効化する。</dd>
-<dt><code>pg_strom.enable_gpusort</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
-<dd>GPU-Sortによるソートを有効化/無効化する。</dd>
-<dd>GPU-Sortの詳細は(こちら)[gpusort.md]を参照してください。</dd>
-<dt><code>pg_strom.enable_numeric_aggfuncs</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
+<dt><code>pg_strom.enable_gpusort</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
+<dd>GPU-Sortによるソートを制御します。詳しくは<a href="../gpusort/">GPUソート</a>を参照してください。</dd>
+<dt><code>pg_strom.enable_numeric_aggfuncs</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
 <dd><code>numeric</code>データ型を引数に取る集約演算をGPUで処理するかどうかを制御する。</dd>
 <dd>GPUでの集約演算において<code>numeric</code>データ型は128bit固定小数点変数にマッピングされるため、極端に大きな数、あるいは高精度な数の集計を行う場合はエラーとなってしまいます。そのようなワークロードに対しては、この設定値を <code>off</code> にしてCPUで集約演算を実行するよう強制する事ができます。</dd>
-<dt><code>pg_strom.enable_brin</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
+<dt><code>pg_strom.enable_brin</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
 <dd>BRINインデックスを使ったテーブルスキャンを有効化/無効化する。</dd>
-<dt><code>pg_strom.cpu_fallback</code> [型: <code>enum</code> / 初期値: <code>notice</code>]</dt>
-<dd>GPUプログラムが"CPU再実行"エラーを返したときに、実際にCPUでの再実行を試みるかどうかを制御する。</dd>
-<dd><code>notice</code> ... メッセージを出力した上でCPUでの再実行を行う</dd>
-<dd><code>on</code>, <code>true</code> ... メッセージを出力せずCPUでの再実行を行う</dd>
-<dd><code>off</code>, <code>false</code> ... エラーを発生させCPUでの再実行を行わない</dd>
-<dt><code>pg_strom.regression_test_mode</code> [型: <code>bool</code> / 初期値: <code>off]</code></dt>
+<dt><code>pg_strom.cpu_fallback</code> [型: <code>enum</code> / 初期値: <code>off</code>]</dt>
+<dd>GPUからCPUでの再実行が要求された場合の動作を制御します。</dd>
+<dd><code>off</code>（<code>false</code>、<code>no</code>、<code>0</code>）はエラーを返します。<code>notice</code> はCPUで再実行し、<code>NOTICE</code> レベルで報告します。<code>on</code>（<code>true</code>、<code>yes</code>、<code>1</code>）も再実行し、<code>DEBUG2</code> レベルで報告します。</dd>
+<dt><code>pg_strom.regression_test_mode</code> [型: <code>bool</code> / 初期値: <code>off</code>]</dt>
 <dd>GPUモデル名など、実行環境に依存して表示が変わる可能性のある<code>EXPLAIN</code>コマンドの出力を抑制します。これはリグレッションテストにおける偽陽性を防ぐための設定で、通常は利用者が操作する必要はありません。</dd>
-<dt><code>pg_strom.explain_developer_mode</code> [型: <code>bool</code> / 初期値: <code>off]</code></dt>
-<dd>EXPLAIN VERBOSEで表示される様々な情報のうち、開発者向けに有用な情報を表示します。これらは一般ユーザやDB管理者にとっては煩雑な情報であるため、通常は初期値のまま利用する事をお勧めします。</dd>
+<dt><code>pg_strom.enable_select_into_direct</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
+<dd>条件を満たす <code>SELECT INTO</code> と <code>CREATE TABLE AS</code> で、PG-Stromが結果を作成先へ直接書き込む処理を許可します。作成先は一時または <code>UNLOGGED</code> のヒープテーブルで、CPUフォールバックが無効である必要があります。</dd>
 </dl>
 <h2 id="_2">オプティマイザに関する設定</h2>
 <dl>
@@ -192,38 +193,32 @@
 <dt><code>pg_strom.gpu_tuple_cost</code> [型: <code>real</code> / 初期値: <code>DEFAULT_CPU_TUPLE_COST</code>]</dt>
 <dd>GPUへ送出する／受け取るタプル一個あたりのコストとして使用する値。</dd>
 <dt><code>pg_strom.gpu_operator_cost</code> [型: <code>real</code> / 初期値: <code>DEFAULT_CPU_OPERATOR_COST / 16</code>]</dt>
-<dd>GPUの演算式あたりの処理コストとして使用する値。<code>cpu_operator_cost</code>よりも大きな値を設定してしまうと、いかなるサイズのテーブルに対してもPG-Stromが選択されることはなくなる。</dd>
-<dt><code>pg_strom.enable_partitionwise_gpujoin</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
-<dd>GpuJoinを各パーティションの要素へプッシュダウンするかどうかを制御する。</dd>
-<dt><code>pg_strom.enable_partitionwise_gpupreagg</code> [型: <code>bool</code> / 初期値: <code>on]</code></dt>
-<dd>GpuPreAggを各パーティションの要素へプッシュダウンするかどうかを制御する。</dd>
+<dd>GPU上で式を評価する際の推定コストです。プランナはこの値とCPU側の演算コストとの比率を、GPUでの式評価のコスト見積もりに使います。</dd>
+<dt><code>pg_strom.enable_partitionwise_gpujoin</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
+<dd>パーティション化されたテーブルに対するGpuJoinを生成するかどうかを制御します。<code>off</code> にすると、パーティション化されたテーブルスキャンを伴うGpuJoinパスの生成を抑止します。</dd>
+<dt><code>pg_strom.enable_partitionwise_gpupreagg</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
+<dd>パーティション化された入力に対するGpuPreAggパスをプランナが生成するかどうかを制御します。</dd>
 <dt><code>pg_strom.pinned_inner_buffer_threshold</code> [型: <code>int</code> / 初期値: <code>0</code>]</dt>
-<dd>GpuJoinのINNER表がGpuScanまたはGpuJoinである場合、処理結果の推定サイズがこの設定値よりも大きければ、結果をいったんCPUに戻すことなく、そのままGPU側に保持した上で、続くGpuJoinのINNERバッファとして使用する。</dd>
-<dd>設定値が<code>0</code>の場合、本機能は無効となる。</dd>
+<dd>GpuScanまたはGpuJoinの結果を、そのまま後続のGpuJoinの内部バッファとしてGPU側に保持するための閾値です。推定バッファサイズが指定値以上のときに候補になります。単位はMBで、<code>0</code> は無効を意味します。</dd>
 <dt><code>pg_strom.pinned_inner_buffer_partition_size</code> [型: <code>int</code> / 初期値: 自動]</dt>
-<dd>GPU-JoinでPinned Inner Bufferを使用する場合、バッファのサイズがこのパラメータで指定した閾値を越えると、バッファを複数個に分割するよう試みます。このパラメータはGPUメモリの70%～80%程度に自動設定され、通常はユーザが指定する必要はありません。</dd>
-<dd>詳しくは(こちら)[operations.md#gpujoininner-pinned-buffer]を参照してください。</dd>
-<dt><code>pg_strom.extra_ereport_level</code> [型: <code>int</code> / 初期値: 自動]</dt>
-<dd>heterodb-extraモジュールが報告するエラーのレベルを0～2で指定します。</dd>
-<dd>初期値は環境変数<code>HETERODB_EXTRA_EREPORT_LEVEL</code>の値により設定され、未設定の場合は<code>0</code>となります。</dd>
+<dd>Pinned Inner Bufferを分割する際の目標サイズをMBで指定します。初期値の計算には、利用可能なGPUのうち最小のデバイスメモリ容量を使います。容量が20 GiB以上なら <code>(容量 − 6 GiB) × 0.9</code>、20 GiB未満なら <code>容量 × 0.75</code> をMiB単位で切り捨て、下限を1 GiBとします。</dd>
+<dd>詳しくは<a href="../pinned_buffer/">Pinned Inner Buffer</a>を参照してください。</dd>
 </dl>
 <h2 id="_3">エグゼキュータに関する設定</h2>
 <dl>
-<dt><code>pg_strom.max_async_tasks</code> [型: <code>int</code> / 初期値: <code>12</code>]</dt>
-<dd>PG-StromがGPU実行キューに投入する事ができる非同期タスクのGPUデバイス毎の最大値で、GPU Serviceのワーカースレッド数でもあります。</dd>
+<dt><code>pg_strom.max_async_tasks</code> [型: <code>int</code> / 初期値: <code>16</code>]</dt>
+<dd>GPU Serviceとの接続ごとに、実行中のコマンドと結果が到着済みでクエリ側が未取得のコマンドを合わせて、追加投入を制御する上限です。GPU Serviceは同じ値をGPUごとの実行ワーカースレッド数の目標に使います。範囲は <code>1</code>～<code>256</code> で、設定値はインスタンス内で共有されます。</dd>
 </dl>
 <h2 id="gpusql">GPUダイレクトSQLの設定</h2>
 <dl>
-<dt><code>pg_strom.gpudirect_driver</code> [型: <code>text</code>]</dt>
-<dd>GPUダイレクトSQLのドライバソフトウェア名を示すパラメータです。</dd>
-<dd><code>cufile</code>、<code>nvme-strom</code>、もしくは<code>vfs</code>のどれかです。</dd>
-<dt><code>pg_strom.gpudirect_enabled</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
-<dd>GPUダイレクトSQL機能を有効化/無効化する。</dd>
+<dt><code>pg_strom.gpudirect_driver</code> [型: <code>enum</code> / 初期値: 環境に依存]</dt>
+<dd>GPUダイレクトSQLのドライバを起動時に選びます。候補は <code>cufile</code>、<code>nvme_strom</code>、<code>vfs</code> です。HeteroDB Extraが提供するドライバに応じて候補が登録され、初期値はこの順で利用可能な最初の値です。</dd>
+<dt><code>pg_strom.gpudirect_enabled</code> [型: <code>bool</code> / 初期値: 環境に依存]</dt>
+<dd>GPUダイレクトSQLを有効化または無効化します。対応GPUがある場合の初期値は <code>on</code>、それ以外では <code>off</code> です。</dd>
 <dt><code>pg_strom.gpu_direct_seq_page_cost</code> [型: <code>real</code> / 初期値: <code>DEFAULT_SEQ_PAGE_COST / 4</code>]</dt>
 <dd>オプティマイザが実行プランのコストを計算する際に、GPU-Direct SQLを用いてテーブルをスキャンする場合のコストとして<code>seq_page_cost</code>の代わりに使用される値。</dd>
-<dt><code>pg_strom.gpudirect_threshold</code> [型: <code>int</code> / 初期値: 自動]</dt>
-<dd>GPUダイレクトSQL機能を発動させるテーブルサイズの閾値を設定する。</dd>
-<dd>初期値は自動設定で、システムの物理メモリと<code>shared_buffers</code>設定値から計算した閾値を設定します。</dd>
+<dt><code>pg_strom.gpudirect_threshold</code> [型: <code>int</code> / 初期値: <code>2GB</code>]</dt>
+<dd>ヒープテーブルに対してGPUダイレクトSQLを検討する最小推定サイズです。単位を省略するとkBとして解釈します。Arrow_Fdwでは別の判定経路を使います。</dd>
 <dt><code>pg_strom.manual_optimal_gpus</code> [型: <code>text</code> / 初期値: なし]</dt>
 <dd>NVMEデバイスやNFS区画など、ストレージ区画ごとに最も近傍と判定されるGPUを手動で設定します。</dd>
 <dd>書式は <code>{&lt;nvmeX&gt;|/path/to/tablespace}=gpuX[:gpuX...]</code>で、NVMEデバイスまたはテーブルスペースのパスと、その近傍であるGPU（複数可）を記述します。カンマで区切って複数の設定を記述する事も可能です。</dd>
@@ -246,16 +241,44 @@
 <dd>
 <p>ローカルのNVME-SSDに対しては多くの場合自動設定で十分ですが、NVME-oFデバイスやNFS-over-RDMAを使用する場合、機械的に近傍のGPUを特定する事ができないため、手動で近傍のGPUを指定する必要があります。</p>
 </dd>
+<dt><code>pg_strom.gpu_selection_policy</code> [型: <code>text</code> / 初期値: <code>optimal</code>]</dt>
+<dd>ストレージを読み出す際のGPUの選択方針です。<code>optimal</code>、<code>numa</code>、<code>system</code> を指定できます。</dd>
 </dl>
 <h2 id="arrow_fdw">Arrow_Fdw関連の設定</h2>
 <dl>
 <dt><code>arrow_fdw.enabled</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
-<dd>推定コスト値を調整し、Arrow_Fdwの有効/無効を切り替えます。ただし、GpuScanが利用できない場合には、Arrow_FdwによるForeign ScanだけがArrowファイルをスキャンできるという事に留意してください。</dd>
+<dd>Arrow_FdwのForeign Scanに対するプランナの評価を制御します。<code>off</code> にしても、ArrowファイルやParquetファイルを読むForeign Scanは候補に残ります。</dd>
 <dt><code>arrow_fdw.stats_hint_enabled</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
-<dd>Arrowファイルがmin/max統計情報を持っており、それを用いて不必要なrecord-batchを読み飛ばすかどうかを制御します。</dd>
+<dd>min/max統計情報を使い、検索条件に一致する行がないと判定できるArrowのレコードバッチやParquetの行グループを読み飛ばすかどうかを制御します。</dd>
 <dt><code>arrow_fdw.metadata_cache_size</code> [型: <code>int</code> / 初期値: <code>512MB</code>]</dt>
-<dd>Arrowファイルのメタ情報をキャッシュする共有メモリ領域の大きさを指定します。共有メモリの消費量がこのサイズを越えると、古いメタ情報から順に解放されます。</dd>
+<dd>ArrowファイルとParquetファイルのメタデータをキャッシュする共有メモリの容量です。下限は <code>32MB</code> で、変更にはPostgreSQLの再起動が必要です。</dd>
+<dt><code>arrow_fdw.metadata_prefetch_nworkers</code> [型: <code>int</code> / 初期値: <code>4</code>]</dt>
+<dd>【実験的】メタデータのプリフェッチ処理に使うワーカースレッド数です。<code>0</code>～<code>100</code> を指定でき、<code>0</code> は無効を意味します。起動時に設定します。</dd>
+<dt><code>arrow_fdw.parquet_parallel_read_threshold</code> [型: <code>int</code> / 初期値: <code>8</code>]</dt>
+<dd>Parquet読み出しにスレッドプールを使う最小読み出し列数です。<code>-1</code> で無効、<code>0</code> で対象となる読み出しに常に使用します。</dd>
 </dl>
+<h2 id="parquet-cache">Parquet Cacheの設定</h2>
+<dl>
+<dt><code>pg_strom.parquet_cache_path</code> [型: <code>text</code> / 初期値: 未設定]</dt>
+<dd>Parquet Cacheのキャッシュファイルのパスです。未設定の場合はParquet Cacheが無効になります。起動時に設定します。</dd>
+<dt><code>pg_strom.parquet_cache_size</code> [型: <code>int</code> / 初期値: <code>160GB</code>]</dt>
+<dd>キャッシュファイルの設定容量です。範囲は <code>32GB</code>～<code>16TB</code> で、単位を省略するとMBとして解釈します。容量は割り当て単位の1,000倍を超える必要があります。起動時に設定します。</dd>
+<dt><code>arrow_fdw.parquet_cache_enabled</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
+<dd>キャッシュファイルを設定済みのインスタンスで、GPUを使うParquet読み出しにParquet Cacheを使用するかどうかを制御します。セッション単位で変更できます。</dd>
+<dt><code>pg_strom.parquet_cache_unitsz</code> [型: <code>int</code> / 初期値: <code>2MB</code>]</dt>
+<dd>キャッシュファイルの割り当て単位です。<code>1MB</code>～<code>256MB</code> の範囲で、2のべき乗のMB値を指定します。</dd>
+<dt><code>pg_strom.parquet_cache_eviction_min_seconds</code> [型: <code>real</code> / 初期値: <code>600</code>]</dt>
+<dd>キャッシュエントリの追い出し候補を選ぶ際にランダムに決める経過時間の下限です。単位は秒です。起動時に設定します。</dd>
+<dt><code>pg_strom.parquet_cache_eviction_max_seconds</code> [型: <code>real</code> / 初期値: <code>7200</code>]</dt>
+<dd>追い出し候補の経過時間の閾値の上限です。単位は秒です。起動時に設定します。</dd>
+<dt><code>pg_strom.parquet_cache_eviction_bonus</code> [型: <code>real</code> / 初期値: <code>2.0</code>]</dt>
+<dd>キャッシュヒットの履歴に応じて追い出しを遅らせる実験的な係数です。v6.2の実装では、係数とボーナスカウンタの積をミリ秒相当として扱います。起動時に設定します。</dd>
+<dt><code>pg_strom.parquet_cache_target_usage</code> [型: <code>real</code> / 初期値: <code>98.0</code>]</dt>
+<dd>アイドル時のメンテナンスで目標とする、全ブロックに対する割り当て済みブロックの比率です。設定範囲は <code>80.0</code>～<code>100.0</code> で、値は百分率です。</dd>
+<dt><code>pg_strom.parquet_cache_max_async_write</code> [型: <code>int</code> / 初期値: <code>80</code>]</dt>
+<dd>待機中と処理中を合わせた非同期キャッシュ書き込みタスクの上限です。上限に達すると、新たなキャッシュ書き込み要求はキューに入りません。</dd>
+</dl>
+<p><code>pg_strom.parquet_cache_unitsz</code>、<code>pg_strom.parquet_cache_target_usage</code>、<code>pg_strom.parquet_cache_max_async_write</code> は、PostgreSQLの設定ファイルで指定し、再起動時に反映してください。v6.2の登録定義では、これらの変更に対して起動時専用の制限が正しく適用されません。</p>
 <h2 id="gpu">GPUキャッシュの設定</h2>
 <dl>
 <dt><code>pg_strom.enable_gpucache</code> [型: <code>bool</code> / 初期値: <code>on</code>]</dt>
@@ -264,95 +287,48 @@
 <dt><code>pg_strom.gpucache_max_relation_entries</code> [型: <code>int</code> / 初期値: <code>1024</code>]</dt>
 <dd>GPUキャッシュを設定できるテーブル数の上限です。通常、既定値から変更する必要はありません。</dd>
 <dd>本パラメータはPostgreSQLの起動時にのみ設定できます。</dd>
+<dt><code>pg_strom.gpucache_log_buffer_size</code> [型: <code>int</code> / 初期値: <code>512MB</code>]</dt>
+<dd>GPUごとの更新ログバッファ容量として登録されている起動時パラメータです。v6.2の実行処理では参照されません。</dd>
+<dt><code>pg_strom.gpucache_sync_interval</code> [型: <code>int</code> / 初期値: <code>3000</code>]</dt>
+<dd>更新ログ同期の時間閾値（ミリ秒）として登録されている起動時パラメータです。v6.2の実行処理では参照されません。</dd>
+<dt><code>pg_strom.gpucache_sync_threshold</code> [型: <code>int</code> / 初期値: <code>256</code>]</dt>
+<dd>更新ログ同期の容量閾値（MB）として登録されている起動時パラメータです。v6.2の実行処理では参照されません。</dd>
 </dl>
 <h2 id="gpu_1">GPUデバイスに関連する設定</h2>
 <dl>
 <dt><code>pg_strom.gpu_mempool_segment_sz</code> [型: <code>int</code> / 初期値: <code>1GB</code>]</dt>
 <dd>GPU Serviceがメモリプール用にGPUメモリを確保する際のセグメントサイズです。</dd>
 <dd>GPUデバイスメモリの割当ては比較的ヘビーな処理であるため、メモリプールを使用してメモリを使い回す事が推奨されています。</dd>
-<dt><code>pg_strom.gpu_mempool_max_ratio</code> [型: <code>real</code> / 初期値: <code>50%</code>]</dt>
-<dd>GPUデバイスメモリのメモリプール用に使用する事のできるデバイスメモリの割合を指定します。</dd>
-<dd>メモリプールによる過剰なGPUデバイスメモリの消費を抑制し、ワーキングメモリを十分に確保する事が目的です。</dd>
-<dt><code>pg_strom.gpu_mempool_min_ratio</code> [型: <code>real</code> / 初期値: <code>5%</code>]</dt>
-<dd>メモリプールに確保したGPUデバイスメモリのうち、利用終了後も解放せずに確保したままにしておくデバイスメモリの割合を指定します。</dd>
-<dd>最小限度のメモリプールを保持しておくことにより、次のクエリを速やかに実行する事ができます。</dd>
-<dt><code>pg_strom.gpu_mempool_release_delay</code> [型: <code>int</code> / 初期値: <code>5000</code>]</dt>
-<dd>GPU Serviceは、あるメモリプール上のセグメントが空になっても、これを直ちに開放しません。そのセグメントが最後に利用されてから、本パラメータで指定された時間（ミリ秒単位）を経過すると、これを開放してシステムに返却します。</dd>
-<dd>一定の遅延を挟む事で、GPUデバイスメモリの割当/解放の頻度を減らす事ができます。</dd>
-<dt><code>pg_strom.cuda_toolkit_basedir</code> [型: <code>text</code> / 初期値: <code>/usr/local/cuda</code>]</dt>
-<dd>PG-Stromは起動時にCUDA Toolkitを使用してGPUコードをビルドしますが、その際に利用するCUDA Toolkitのインストールパスを指定します。通常は<code>/usr/local/cuda</code>配下にCUDAツールがインストールされますが、異なるディレクトリを使用する場合は本パラメータを使って設定を変更できます。</dd>
-<dt><code>pg_strom.cuda_stack_limit</code> [型: <code>int</code> / 初期値: <code>32</code>]</dt>
-<dd>PG-StromがSQLワークロードをGPUで実行する際、処理の複雑さに応じてGPUスレッドの使用するスタック領域の大きさを自動的に設定します。例えば、PostGIS関数や再帰呼び出しを含む式表現には比較的大きめのスタックを割り当てます。</dd>
-<dd>このパラメータは、その場合の上限値をkB単位で指定します。</dd>
+<dt><code>pg_strom.gpu_mempool_max_ratio</code> [型: <code>real</code> / 初期値: <code>0.50</code>]</dt>
+<dd>GPUの総デバイスメモリ容量に対する、I/Oマッピングされたメモリプールの容量上限の比率です。<code>0.50</code> は50%を表します。</dd>
+<dt><code>pg_strom.gpu_mempool_min_ratio</code> [型: <code>real</code> / 初期値: <code>0.05</code>]</dt>
+<dd>メモリプールの縮小を始める容量の目安を、GPUの総デバイスメモリ容量に対する比率で指定します。I/Oマップ用とCUDA管理メモリ用のプールにそれぞれ適用されます。</dd>
+<dt><code>pg_strom.gpu_mempool_release_delay</code> [型: <code>int</code> / 初期値: <code>5000ms</code>]</dt>
+<dd>空になったセグメントをメモリプールのメンテナンスで解放対象とするまでの最短時間です。単位を省略するとミリ秒として解釈します。</dd>
+<dt><code>pg_strom.cuda_toolkit_basedir</code> [型: <code>text</code> / 初期値: ビルド時の CUDA_PATH]</dt>
+<dd>PG-StromがGPUコードを検査またはビルドする際に使うCUDA Toolkitのインストールディレクトリです。変更にはPostgreSQLの再起動が必要です。</dd>
+<dt><code>pg_strom.cuda_stack_limit</code> [型: <code>int</code> / 初期値: <code>32kB</code>]</dt>
+<dd>GPUスレッドごとに自動調整されるCUDAスタックサイズの上限です。単位を省略するとkBとして解釈します。変更にはPostgreSQLの再起動が必要です。</dd>
 <dt><code>pg_strom.cuda_visible_devices</code> [型: <code>text</code> / 初期値: <code>null</code>]</dt>
-<dd>PostgreSQLの起動時に特定のGPUデバイスだけを認識させてい場合は、カンマ区切りでGPUデバイス番号を記述します。</dd>
+<dd>PostgreSQLの起動時に特定のGPUデバイスだけを認識させたい場合は、カンマ区切りでGPUデバイス番号を記述します。</dd>
 <dd>これは環境変数<code>CUDA_VISIBLE_DEVICES</code>を設定するのと同等です。</dd>
 </dl>
-<!--
-## DPU関連設定
-
-
-`pg_strom.dpu_endpoint_list` [型: `text` / 初期値: なし]
-:   
-
-
-pg_strom.dpu_endpoint_default_port [型: `int` / 初期値: 6543]
-
-
-`pg_strom.enable_dpuscan` [型: `bool` / 初期値: `on`]
-:   DpuScanによるスキャンを有効化/無効化する。
-
-
-`pg_strom.enable_dpujoin` [型: `bool` / 初期値: `on`]
-:   DpuJoinによるJOINを一括で有効化/無効化する。（DpuHashJoinとDpuGiSTIndexを含む）
-
-
-`pg_strom.enable_dpuhashjoin` [型: `bool` / 初期値: `on`]
-:   DpuHashJoinによるJOINを有効化/無効化する。
-
-
-`pg_strom.enable_dpugistindex` [型: `bool` / 初期値: `on`]
-:   DpuGiSTIndexによるJOINを有効化/無効化する。
-
-
-`pg_strom.enable_dpupreagg` [型: `bool` / 初期値: `on`]
-:   DpuPreAggによる集約処理を有効化/無効化する。
-
-
-`pg_strom.dpu_setup_cost` [型: `real` / 初期値: `100 * DEFAULT_SEQ_PAGE_COST`]
-:   DPUデバイスの初期化に要するコストとして使用する値。
-
-
-`pg_strom.dpu_operator_cost` [型: `real` / 初期値: `1.2 * DEFAULT_CPU_OPERATOR_COST`]
-:   DPUの演算式あたりの処理コストとして使用する値。
-
-
-`pg_strom.dpu_seq_page_cost` [型: `real` / 初期値: `DEFAULT_SEQ_PAGE_COST / 4`]
-:   DPUデバイスが自身に紐づいたストレージからブロックを読み出すためのコスト
-
-
-`pg_strom.dpu_tuple_cost` [型: `real` / 初期値: `DEFAULT_CPU_TUPLE_COST`]
-:   DPUへ送出する／受け取るタプル一個あたりのコストとして使用する値。
-
-
-`pg_strom.dpu_handle_cached_pages` [型: `bool` / 初期値: `off`]
-:   PostgreSQL側の共有バッファに載っており、更新がストレージ側にまだ反映されていないブロックを、わざわざDPU側に送出してDPU側で処理させるかどうかを制御します。
-:   通常、DPUの処理パフォーマンスはCPUよりも劣る上、さらにデータ転送のロスを含めるとCPUで処理する方が賢明です。
-
-
-`pg_strom.enable_partitionwise_dpupreagg` [型: `bool` / 初期値: `on`]
-
-
-`pg_strom.enable_partitionwise_dpupreagg` [型: `bool` / 初期値: `off`]
-
-
--->
+<h2 id="_4">開発者向けの設定</h2>
+<dl>
+<dt><code>pg_strom.explain_developer_mode</code> [型: <code>bool</code> / 初期値: <code>off</code>]</dt>
+<dd>EXPLAIN VERBOSEで表示される様々な情報のうち、開発者向けに有用な情報を表示します。これらは一般ユーザやDB管理者にとっては煩雑な情報であるため、通常は初期値のまま利用する事をお勧めします。</dd>
+<dt><code>pg_strom.extra_ereport_level</code> [型: <code>int</code> / 初期値: 自動]</dt>
+<dd>heterodb-extraモジュールが報告するエラーのレベルを0～2で指定します。</dd>
+<dd>初期値は環境変数<code>HETERODB_EXTRA_EREPORT_LEVEL</code>の値により設定され、未設定の場合は<code>0</code>となります。</dd>
+<dt><code>pg_strom.debug_xpujoinpath</code> [型: <code>bool</code> / 初期値: <code>off</code>]</dt>
+<dd>GpuJoinパスの生成に関する開発者向けデバッグ出力を有効にします。</dd>
+</dl>
               
             </div>
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
         <a href="../ref_sqlfuncs/" class="btn btn-neutral float-left" title="SQLオブジェクト"><span class="icon icon-circle-arrow-left"></span> Previous</a>
-        <a href="../release_v6.1/" class="btn btn-neutral float-right" title="PG-Strom v6.1">Next <span class="icon icon-circle-arrow-right"></span></a>
+        <a href="../release_v6.2/" class="btn btn-neutral float-right" title="PG-Strom v6.2">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
   <hr/>
@@ -378,7 +354,7 @@ pg_strom.dpu_endpoint_default_port [型: `int` / 初期値: 6543]
       <span><a href="../ref_sqlfuncs/" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
-      <span><a href="../release_v6.1/" style="color: #fcfcfc">Next &raquo;</a></span>
+      <span><a href="../release_v6.2/" style="color: #fcfcfc">Next &raquo;</a></span>
     
   </span>
 </div>

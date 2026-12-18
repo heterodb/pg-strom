@@ -75,8 +75,6 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="partition/">パーティション</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="postgis/">GPU版PostGIS</a>
-                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="gpusort/">GPUソート</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="troubles/">トラブルシューティング</a>
@@ -87,6 +85,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="ssd2gpu/">GPUダイレクトSQL</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="parquet_cache/">Parquetキャッシュ</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="gpucache/">GPUキャッシュ</a>
                   </li>
@@ -108,6 +108,8 @@
               </ul>
               <p class="caption"><span class="caption-text">リリースノート</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="release_v6.2/">PG-Strom v6.2</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="release_v6.1/">PG-Strom v6.1</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="release_v6.0/">PG-Strom v6.0</a>
@@ -153,12 +155,15 @@
                 <h1 id="_1">はじめに</h1>
 <p>本章ではPG-Stromの概要、および開発者コミュニティについて説明します。</p>
 <h2 id="pg-strom">PG-Stromとは?</h2>
-<p>PG-StromはPostgreSQL v15および以降のバージョン向けに設計された拡張モジュールで、チップあたり数千個のコアを持つGPU(Graphic Processor Unit)デバイスを利用する事で、大規模なデータセットに対する集計・解析処理やバッチ処理向けのSQLワークロードを高速化するために設計されています。</p>
+<p>PG-StromはPostgreSQL v17および以降のバージョン向けに設計された拡張モジュールで、チップあたり数千個のコアを持つGPU(Graphic Processor Unit)デバイスを利用する事で、大規模なデータセットに対する集計・解析処理やバッチ処理向けのSQLワークロードを高速化するために設計されています。</p>
 <p>PG-Stromの中核となる機能は、SQL命令から自動的にGPUプログラムを生成するコードジェネレータと、SQLワークロードをGPU上で非同期かつ並列に実行する実行エンジンです。現バージョンではSCAN（WHERE句の評価）、JOINおよびGROUP BYのワークロードに対応しており、GPU処理にアドバンテージがある場合にはPostgreSQL標準の実装を置き換える事で、ユーザやアプリケーションからは透過的に動作します。</p>
-<p>PG-Stromは２つのストレージオプションを持っています。一つは行形式でデータを保存するPostgreSQLのheapストレージシステムで、これは必ずしも集計・解析系ワークロードに最適ではありませんが、一方で、トランザクション系データベースからデータを移動する事なく集計処理を実行できるというアドバンテージがあります。もう一つは、列形式の構造化データ形式である Apache Arrow ファイルで、行単位のデータ更新には不向きであるものの、効率的に大量データをインポートする事ができ、外部データラッパ(FDW)を通して効率的なデータの検索・集計が可能です。</p>
+<p>PG-Stromは２つのストレージオプションを持っています。一つは行形式でデータを保存するPostgreSQLのheapストレージシステムで、これは必ずしも集計・解析系ワークロードに最適ではありませんが、一方で、トランザクション系データベースからデータを移動する事なく集計処理を実行できるというアドバンテージがあります。もう一つは、列形式の構造化データ形式である Apache Arrow ファイルやApache Parquetファイルで、行単位のデータ更新には不向きであるものの、効率的に大量データをインポートする事ができ、外部データラッパ(FDW)を通して効率的なデータの検索・集計が可能です。</p>
 <p>PG-Stromの特徴的な機能の一つが、NVME/NVME-oFデバイスからCPU/RAMをバイパスしてGPUに直接データを読み出し、GPUでSQL処理を実行する事でデバイスの帯域を最大限に引き出すGPUダイレクトSQL機能です。v3.0では新たにNVIDIA GPUDirect Storageにも対応し、ローカルNVME-SSDだけでなく、NVME-oFを介したSDS(Software Defined Storage)デバイスや、共有ファイルシステムからの読み出しにも対応します。</p>
-<p>v3.0では一部のPostGIS関数と、ジオメトリデータのGiSTインデックス探索をGPU側で実行する事が可能になりました。更新の多いテーブルの内容を予めGPUに複製しておくGPUキャッシュ機能と併せて、リアルタイムな位置情報に基づく検索、分析処理が可能となります。</p>
+<p>v3.0ではGPU-Direct SQLのインフラストラクチャを、独自のLinux kernelドライバから、CUDA11.8以降でサポートされるようになったNVIDIA GPU-Direct Storageに切り替えました。これにより、ローカルNVME-SSDだけでなく、NVME-oFやNFS-over-RDMAなど多様なストレージに対応する事が可能となりました。</p>
+<p>また、テーブルの内容を予めGPUにロードしておき、更新時には差分ログを適用することで、トランザクションとリアルタイムの検索・分析を可能にするGPU-Cacheもこのバージョンから対応する事となりました。</p>
 <p>v5.0ではプロセスモデルの更新（マルチプロセス⇒マルチスレッド）や、ネイティブコードから疑似コードへの切り替えなど、根本的なソフトウェア設計の変更が行われました。これにより、全般的な処理速度や安定性の改善が図られました。</p>
+<p>v6.0ではGPU-Sortや一部のWindow関数にも対応し、従来のSCAN/JOIN/GroupByだけでないワークロードにも対応が広がりました。
+また、Apache Parquet形式への対応(v6.1)や、Parquet Cacheの実装(v6.2)など、より大量のデータを効率よく保管し、必要な時に取り出して検索、集計を行うための機能が強化されています。</p>
 <h2 id="_2">ライセンスと著作権</h2>
 <p>PG-StromはPostgreSQLライセンスに基づいて公開・配布されているオープンソースソフトウェアです。
 ライセンスの詳細は<a href="https://raw.githubusercontent.com/heterodb/pg-strom/master/LICENSE">LICENSE</a>を参照してください。</p>
@@ -250,5 +255,5 @@
 
 <!--
 MkDocs version : 1.6.1
-Build Date UTC : 2026-12-05 13:34:24.992154+00:00
+Build Date UTC : 2026-12-18 01:40:41.538187+00:00
 -->

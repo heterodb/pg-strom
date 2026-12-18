@@ -75,8 +75,6 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="partition/">Partitioning</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="postgis/">PostGIS</a>
-                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="gpusort/">GPU-Sort</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="troubles/">Trouble Shooting</a>
@@ -87,6 +85,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="ssd2gpu/">GPUDirect SQL</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="parquet_cache/">Parquet Cache</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="gpucache/">GPU Cache</a>
                   </li>
@@ -108,6 +108,8 @@
               </ul>
               <p class="caption"><span class="caption-text">Release Note</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="release_v6.2/">PG-Strom v6.2</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="release_v6.1/">PG-Strom v6.1</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="release_v6.0/">PG-Strom v6.0</a>
@@ -153,13 +155,16 @@
                 <h1 id="home">Home</h1>
 <p>This chapter introduces the overview of PG-Strom, and developer's community.</p>
 <h2 id="what-is-pg-strom">What is PG-Strom?</h2>
-<p>PG-Strom is an extension module of PostgreSQL designed for version 15 or later. By utilization of GPU (Graphic Processor Unit) device which has thousands cores per chip, it enables to accelerate SQL workloads for data analytics or batch processing to big data set.</p>
+<p>PG-Strom is an extension module of PostgreSQL designed for version 17 or later. By utilization of GPU (Graphic Processor Unit) device which has thousands cores per chip, it enables to accelerate SQL workloads for data analytics or batch processing to big data set.</p>
 <p>Its core features are GPU code generator that automatically generates GPU program according to the SQL commands and asynchronous parallel execution engine to run SQL workloads on GPU device. The latest version supports SCAN (evaluation of WHERE-clause), JOIN and GROUP BY workloads. In the case when GPU-processing has advantage, PG-Strom replaces the vanilla implementation of PostgreSQL and transparentlly works from users and applications.</p>
-<p>PG-Strom has two storage options. The first one is the heap storage system of PostgreSQL. It is not always optimal for aggregation / analysis workloads because of its row data format, on the other hands, it has an advantage to run aggregation workloads without data transfer from the transactional database. The other one is Apache Arrow files, that have structured columnar format. Even though it is not suitable for update per row basis, it enables to import large amount of data efficiently, and efficiently search / aggregate the data through foreign data wrapper (FDW).</p>
+<p>PG-Strom has two storage options. The first one is the heap storage system of PostgreSQL. It is not always optimal for aggregation / analysis workloads because of its row data format, on the other hands, it has an advantage to run aggregation workloads without data transfer from the transactional database. The other ones are Apache Arrow and Parquet files, that have structured columnar format. Even though it is not suitable for update per row basis, it enables to import large amount of data efficiently, and efficiently search / aggregate the data through foreign data wrapper (FDW).</p>
 <p>One of the characteristic feature of PG-Strom is GPUDirect SQL that bypasses the CPU/RAM to read the data from NVME / NVME-oF to the GPU directly. SQL processing on the GPU maximizes the bandwidth of these devices. PG-Strom v3.0 newly supports NVIDIA GPUDirect Storage, it allows to support SDS (Software Defined Storage) over the NVME-oF protocol and shared filesystems.</p>
-<p>The v3.0 newly supports execution of some PostGIS function and GiST index search on the GPU side. Along with the GPU cache, that duplicates the table contents often updated very frequently, it enables search / analysis processing based on the real-time locational information.</p>
+<p>The v3.0 moved the infrastructure behind GPU-Direct SQL from our custom Linux kernel driver to NVIDIA GPUDirect Storage, supported in CUDA 11.8 and later. This expanded storage support to include NVMe-oF and NFS over RDMA alongside local NVMe SSDs.</p>
+<p>This release also introduced GPU-Cache, which preloads table data into GPU memory and keeps it up to date by applying incremental change logs as transactions modify the table. This enables real-time queries and analytics on tables that are actively being updated.</p>
 <p>The v5.0 entirely revised the software architecture design, like update of the process model (multi-process to multi-thread), or switch from the CUDA C++ native code to the portable pseudo code. 
 It improves overall performance and stability.</p>
+<p>The v6.0 added GPU-Sort and support for selected window functions, extending GPU acceleration beyond scans, joins, and group-by aggregations.</p>
+<p>The v6.1 added support for Apache Parquet, followed by Parquet Cache in v6.2. These additions make it easier to store larger datasets efficiently and retrieve data on demand for queries and aggregations.</p>
 <h2 id="license-and-copyright">License and Copyright</h2>
 <p>PG-Strom is an open source software distributed under the PostgreSQL License.
 See <a href="https://raw.githubusercontent.com/heterodb/pg-strom/master/LICENSE">LICENSE</a> for the license details.</p>
@@ -258,5 +263,5 @@ See <a href="https://raw.githubusercontent.com/heterodb/pg-strom/master/LICENSE"
 
 <!--
 MkDocs version : 1.6.1
-Build Date UTC : 2026-12-05 13:34:24.483592+00:00
+Build Date UTC : 2026-12-18 01:40:41.004974+00:00
 -->

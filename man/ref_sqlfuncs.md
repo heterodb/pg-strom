@@ -133,12 +133,13 @@ If the metadata cache is insufficient, the reference responsiveness of Arrow_Fdw
 }
 
 ```
-s=# select pgstrom.arrow_fdw_metadata_stats();
+=# select pgstrom.arrow_fdw_metadata_stats();
 
        arrow_fdw_metadata_stats
 
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- { "total_cache_sz" : 536870912, "total_cache_allocated" : 9568256, "total_cache_usage" : 9354072, "num_file_entries" : 2, "cache_usage_efficiency" : 0.977615, "cache_num_blocks" : 4096, "cache_active_blocks" : 73, "cache_free_blocks" : 4023, "cache_used_ratio" : 0.017822 "last_allocate_timestamp" : "2025-03-29 13:24:44.447" }
+ { "total_cache_sz" : 2147483648, "total_cache_allocated" : 251658240, "total_cache_usage" : 48251712, "num_file_entries" : 1920, "cache_usage_efficiency" : 0.191735, "cache_num_blocks" : 16384, "cache_active_blocks": 1920, "cache_free_blocks" : 14464, "cache_used_ratio" : 0.117188, "last_allocate_timestamp" : "2026-12-14 11:47:16.803", "metadata_prefetch_nworkers" : 4, "metadata_prefetch_count" : 1920, "metadata_prefetch_length"
+ : 26095296 }
 (1 row)
 ```
 @ja{
@@ -169,6 +170,70 @@ As in the example above, the statistics are displayed in JSON format, with the m
     - @ja{最後にメタデータキャッシュを割り当てた時のタイムスタンプ}@en{The timestamp of the last metadata cache allocation}
 - last_reclaim_timestamp
     - @ja{最後にメタデータキャッシュが回収された時のタイムスタンプ}@en{The timestamp when the metadata cache was last cleared}
+- metadata_prefetch_nworkers
+    - @ja{Parquetファイルのメタデータをプリフェッチするためのワーカー数}@en{Number of workers to prefetch metadata of the parquet files}
+- metadata_prefetch_count
+    - @ja{プリフェッチしたメタデータの回数}@en{Total count of the metadata prefetched}
+- metadata_prefetch_length
+    - @ja{プリフェッチしたメタデータの総バイト数}@en{Total length of the metadata prefetched}
+
+
+`json pgstrom.parquet_cache_info()`
+@ja:: Parquetキャッシュの情報を表示します
+@en:: Displays the properties of Parquet Cache
+
+@ja{
+PG-Stromは、低速ストレージに保存されたParquetファイルを読み出した際に、圧縮データを解凍した状態でローカルのNVME-SSDに保存し、次回以降の読み出し速度を高速化する事ができます。詳しくは[Parquet Cache](parquet_cache.md)の章を参照してください。
+
+この関数は、Parquet Cacheに関連する情報をJSON形式で出力します。それぞれのフィールドの意味は以下の通りです。
+}
+@en{
+When PG-Strom reads a Parquet file from slow storage, it can cache the decompressed data on a local NVMe SSD to speed up subsequent reads. See the [Parquet Cache](parquet_cache.md) chapter for details.
+
+This function returns Parquet Cache information in JSON format. The fields are described below.
+}
+
+- cache_path
+    - @ja{Parquet Cacheのファイルパス。未設定の場合は`null`となり、このフィールドのみを返します。} @en{Path to the Parquet Cache file. If no path is configured, this is the only field returned and its value is `null`.}
+- cache_size
+    - @ja{キャッシュファイルの設定容量。単位付きの文字列で表示します。} @en{Configured capacity of the cache file, formatted as a string with a size unit.}
+- block_size
+    - @ja{キャッシュの割り当て単位となる1ブロックのサイズ。単位付きの文字列で表示します。} @en{Size of one cache allocation block, formatted as a string with a size unit.}
+- hash_nslots
+    - @ja{キャッシュエントリの検索に使うハッシュテーブルのスロット数。} @en{Number of slots in the hash table used to look up cache entries.}
+- active_blocks
+    - @ja{現在割り当てられているキャッシュブロック数。} @en{Number of currently allocated cache blocks.}
+- free_blocks
+    - @ja{現在割り当て可能な空きキャッシュブロック数。} @en{Number of free cache blocks currently available for allocation.}
+- active_ratio
+    - @ja{全キャッシュブロックに占める割り当て済みブロックの割合（`active_blocks / (active_blocks + free_blocks)`）。百分率で表示します。} @en{Percentage of all cache blocks that are allocated (`active_blocks / (active_blocks + free_blocks)`).}
+- num_cached_chunks
+    - @ja{現在キャッシュされている列チャンク数。1チャンクは、Parquetファイル内の1行グループに属する1列のデータに対応します。} @en{Number of currently cached column chunks. Each chunk corresponds to one column in one row group of a Parquet file.}
+- current_actual_usage
+    - @ja{現在キャッシュされているデータの使用量。各データバッファのページ境界への切り上げ分を含み、割り当て済みブロック内の未使用領域を除きます。単位付きの文字列で表示します。} @en{Space used by the currently cached data, including padding to page boundaries for each data buffer and excluding unused space within allocated blocks. Formatted as a string with a size unit.}
+- cache_usage_ratio
+    - @ja{割り当て済みブロックの総容量に占めるデータ使用量の割合（`current_actual_usage / (active_blocks * block_size)`）。百分率で表示し、割り当て済みブロックがない場合は`null`を返します。} @en{Percentage of the allocated block capacity used by cached data (`current_actual_usage / (active_blocks * block_size)`). Returns `null` when no blocks are allocated.}
+- total_alloc_nblocks
+    - @ja{キャッシュへの書き込みが完了したチャンクに割り当てたブロックの累計数。} @en{Cumulative number of blocks allocated to chunks successfully written to the cache.}
+- delta_alloc_nblocks
+    - @ja{前回の統計取得以降に増加した`total_alloc_nblocks`の値。} @en{Increase in `total_alloc_nblocks` since the previous statistics call.}
+- total_evict_nblocks
+    - @ja{キャッシュエントリの追い出しによって回収されたブロックの累計数。} @en{Cumulative number of blocks reclaimed by evicting cache entries.}
+- delta_evict_nblocks
+    - @ja{前回の統計取得以降に増加した`total_evict_nblocks`の値。} @en{Increase in `total_evict_nblocks` since the previous statistics call.}
+- total_lookup_caches
+    - @ja{列チャンクのキャッシュを検索した累計回数。ヒットとミスの両方を含みます。} @en{Cumulative number of column-chunk cache lookups, including both hits and misses.}
+- delta_lookup_caches
+    - @ja{前回の統計取得以降に増加した`total_lookup_caches`の値。} @en{Increase in `total_lookup_caches` since the previous statistics call.}
+- total_hit_caches
+    - @ja{キャッシュ検索で、読み出し可能な列チャンクが見つかった累計回数。} @en{Cumulative number of cache lookups that found a column chunk ready to read.}
+- delta_hit_caches
+    - @ja{前回の統計取得以降に増加した`total_hit_caches`の値。} @en{Increase in `total_hit_caches` since the previous statistics call.}
+
+
+
+<!--
+非推奨関数
 
 `void pgstrom.arrow_fdw_import_file(text, text, text = null)`
 @ja{
@@ -226,6 +291,7 @@ ERROR:  target lists can have at most 1664 entries
    219 |   219 |   219
 (3 rows)
 ```
+-->
 
 @ja:##GPUキャッシュ
 @en:##GPU Cache
@@ -254,37 +320,6 @@ ERROR:  target lists can have at most 1664 entries
 : @ja{破損（corrupted）状態となったGPUキャッシュを`not_built`状態に戻し、次回の参照/更新時に再構築されるようにします。}
 : @en{It resets the corrupted GPU Cache to the `not_built` state, so that it is rebuilt on the next reference or update.}
 
-<!--
-@ja:##HyperLogLog 関数
-@en:##HyperLogLog Functions
-
-`bigint pg_catalog.hll_count(TYPE)`
-: @ja{HyperLogLogアルゴリズムを使用してキー値のカーディナリティを推定する集約関数です。}
-: @en{An aggregate function to estimate cardinarity of the key value, using HyperLogLog algorithm.}
-: @ja{`TYPE`は`int1`、`int2`、`int4`、`int8`、`numeric`、`date`、`time`、`timetz`、`timestamp`、`timestamptz`、`bpchar`、`text`、または`uuid`のいずれかです。}
-: @en{`TYPE` is any of `int1`, `int2`, `int4`, `int8`, `numeric`, `date`, `time`, `timetz`, `timestamp`, `timestamptz`, `bpchar`, `text`, or `uuid`.}
-: @ja{PG-StromのHyperLogLog機能について、詳しくは[HyperLogLog](hll_count.md)を参照してください。}
-: @en{See HyperLogLog for more details of [HyperLogLog](hll_count.md) functionality of PG-Strom.}
-
-`bytea pg_catalog.hll_sketch(TYPE)`
-: @ja{引数で与えたキー値から、HyperLogLogアルゴリズムで使用するHLL Sketchを生成し、`bytea`データとして返す集約関数です。}
-: @en{An aggregate function to build HLL Sketch, used for HyperLogLog algorithm, then return as `bytea` datum.}
-: @ja{`TYPE`は`int1`、`int2`、`int4`、`int8`、`numeric`、`date`、`time`、`timetz`、`timestamp`、`timestamptz`、`bpchar`、`text`、または`uuid`のいずれかです。}
-: @en{`TYPE` is any of `int1`, `int2`, `int4`, `int8`, `numeric`, `date`, `time`, `timetz`, `timestamp`, `timestamptz`, `bpchar`, `text`, or `uuid`.}
-
-`bigint pg_catalog.hll_merge(bytea)`
-: @ja{HLL Sketchから、元になったキー値のカーディナリティを推定する集約関数です。引数は`hll_sketch()`関数の生成したHLL Sketchである事が期待されています。}
-: @en{An aggregate function that estimate cardinarity of the key values that are the source of the supplied HLL Sketch.}
-
-`bytea pg_catalog.hll_combine(bytea)`
-: @ja{複数のHLL Sketchを結合し、その結果をまたHLL Sketchとして出力する集約関数です。例えば週次データのHLL Sketchを月次データに変換するといった利用方法を想定しています。}
-: @en{An aggregate function that combines multiple HLL Sketches, then returns a consolicated HLL Sketch. It is expected to transform HLL Sketch of weekly data to monthly data, for example.}
-
-`int4[] pg_catalog.hll_sketch_histogram(bytea)`
-: @ja{引数として与えたHLL Sketchを走査し、各レジスタの値に基づくヒストグラムを作成して出力する関数です。これは集約関数ではありません。`hll_sketch()`などで出力したHLL Sketchの内容を可視化する事を目的としています。}
-: @en{A function to generate a histogram based on the register values of the supplied HLL Sketch. This is not an aggregate function. It expects to visualize the contents of HLL Sketch generated by `hll_sketch()` and so on.}
--->
-
 @ja:##テストデータ生成
 @en:##Test Data Generator
 
@@ -304,11 +339,11 @@ ERROR:  target lists can have at most 1664 entries
 @ja:: `date`型のランダムデータを指定の範囲内で生成します。
 @en:: It generates random data in `date` type within the range.
 
-`time pgstrom.random_time(float=0.0, time='00:00:00', time='23:59:59')`
+`time pgstrom.random_time(float=0.0, time='00:00:00', time='23:59:59.999999')`
 @ja:: `time`型のランダムデータを指定の範囲内で生成します。
 @en:: It generates random data in `time` type within the range.
 
-`timetz pgstrom.random_timetz(float=0.0, time='00:00:00', time='23:59:59')`
+`timetz pgstrom.random_timetz(float=0.0, time='00:00:00', time='23:59:59.999999')`
 @ja:: `timetz`型のランダムデータを指定の範囲内で生成します。
 @en:: It generates random data in `timetz` type within the range.
 
@@ -316,7 +351,7 @@ ERROR:  target lists can have at most 1664 entries
 @ja:: `timestamp`型のランダムデータを指定の範囲内で生成します。
 @en:: It generates random data in `timestamp` type within the range.
 
-`macaddr pgstrom.random_macaddr(float=0.0, macaddr='ab:cd:00:00:00', macaddr='ab:cd:ff:ff:ff:ff')`
+`macaddr pgstrom.random_macaddr(float=0.0, macaddr='ab:cd:00:00:00:00', macaddr='ab:cd:ff:ff:ff:ff')`
 @ja:: `macaddr`型のランダムデータを指定の範囲内で生成します。
 @en:: It generates random data in `macaddr` type within the range.
 

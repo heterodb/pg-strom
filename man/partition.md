@@ -2,6 +2,172 @@
 @en:#Partitioning
 
 @ja{
+本章では、PostgreSQLの宣言的パーティショニングとPG-Stromを組み合わせて、SCAN、JOIN、GROUP BYをGPUで実行する方法を説明します。
+}
+@en{
+This chapter describes how to combine PostgreSQL declarative partitioning with PG-Strom to run scans, joins, and grouping operations using GPUs.
+}
+
+@ja:##概要
+@en:##Overview
+
+@ja{
+PostgreSQLのパーティショニングは、論理的に一つのテーブルを複数の物理テーブルに分割する機能です。検索条件とパーティション境界から対象外と判断できる子テーブルは、パーティションプルーニングによってスキャン対象から除外されます。ヒープのリーフパーティションを異なるストレージに配置してI/Oを分散することもできます。範囲、リスト、ハッシュによる分割方法については、[PostgreSQL文書のテーブルのパーティショニング](https://www.postgresql.jp/document/current/html/ddl-partitioning.html)を参照してください。
+
+次の図は、日付列 `ymd` をキーに年単位で分割した例です。図の構成で `WHERE ymd > DATE '2016-07-01'` を指定すると、2014年と2015年のパーティションを除外できます。2016年のパーティションには条件を満たす可能性のある行が含まれるので、スキャン時に行を絞り込みます。
+}
+@en{
+PostgreSQL partitioning splits one logical table into multiple physical tables. Partition pruning skips child tables whose partition bounds rule out a match for the query predicate. You can also place heap leaf partitions on different storage devices to distribute I/O. See [Table Partitioning in the PostgreSQL documentation](https://www.postgresql.org/docs/current/ddl-partitioning.html) for details on range, list, and hash partitioning.
+
+The diagram shows a table partitioned by year on the date column `ymd`. In this example, `WHERE ymd > DATE '2016-07-01'` allows PostgreSQL to prune the 2014 and 2015 partitions. The 2016 partition may contain matching rows, so the scan applies the predicate to rows from that partition.
+}
+
+![Partitioning Overview](./img/partition-overview.png)
+
+@ja:##パーティション表のGPUスキャンとJOIN
+@en:##GPU scans and joins on partitioned tables
+
+@ja{
+PG-Stromは、パーティション化された親テーブルのスキャンを
+
+
+、実行計画作成時のプルーニング後に残った子パーティションを、親テーブル上の一つのGPUスキャンパスにまとめます。多段に分割したテーブルでは下位のリーフまでたどります。プランナは、これを利用した `GpuScan`、`GpuJoin`、`GpuPreAgg` を候補に加え、実行コストを比較して計画を選びます。
+
+パーティション表がJOINの外側入力（outer、ハッシュ結合ではプローブ側）、非パーティション表が内側入力（inner、ハッシュ結合ではビルド側）になる場合、一つのGPUノードが外側のパーティションを横断してJOINを実行できます。この構成を**非対称のパーティションワイズJOIN**と呼びます。結合キーとパーティションキーは別々に指定できます。たとえば日付で分割した売上明細を、顧客IDで顧客マスタと結合できます。
+
+選択されたGPUノードは、内側のサブプランから受け取ったデータをJOIN用のバッファに用意し、すべての外側パーティションで再利用します。ハッシュ結合では、JOIN用ハッシュ表の構築・GPUへのロードをパーティションごとに繰り返す必要がなくなります。対象のスキャン、JOIN、集計をまとめられる場合は、`GpuPreAgg` が一つのノードで実行します。スキャン結果をホスト側の `Append` に渡さずにGPU上でJOINと集計へ進めるため、中間結果の転送も抑えられます。最終集約などの上位ノードは、クエリと並列実行の構成に応じて付くことがあります。
+
+PostgreSQL標準の `enable_partitionwise_join` は、分割方法が対応する二つのパーティション表について、対応するパーティション同士を結合するための設定です。PG-Stromの非対称JOINは独自の設定で制御します。
+}
+@en{
+PG-Strom combines the leaf partitions remaining after plan-time pruning into one GPU scan path on the partitioned parent. For multilevel partitioning, it traverses the partition tree down to the leaves. The planner compares the costs of the available plans, including eligible `GpuScan`, `GpuJoin`, and `GpuPreAgg` paths built on that scan.
+
+When a partitioned table is the outer input (the probe side of a hash join) and a non-partitioned table is the inner input (the build side), a single GPU node can join across all selected partitions. This is an **asymmetric partitionwise join**. The join key can differ from the partition key. For example, sales records partitioned by date can join a customer table on customer ID.
+
+The GPU node prepares a join buffer from the inner subplan and reuses it across the outer partitions. For a hash join, this avoids rebuilding and loading the hash table onto the GPUs for each partition. When the scan, join, and aggregation can run together, a single `GpuPreAgg` node executes them. This keeps intermediate results on the GPU through the join and aggregation, avoiding a round trip through a host-side `Append`. Depending on the query and its parallel execution plan, PostgreSQL may still add upper nodes such as a final aggregation.
+
+PostgreSQL's `enable_partitionwise_join` setting controls joins between matching partitions of two compatibly partitioned tables. PG-Strom controls asymmetric joins through its own settings.
+}
+
+@ja:##実行計画の例
+@en:##Example execution plan
+
+@ja{
+次の例では、Star Schema Benchmark（SSBM）の `lineorder` を注文日 `lo_orderdate` で年単位に分割し、非パーティション表の `customer` と顧客キーで結合します。注文日は `YYYYMMDD` 形式の整数です。JOINの結果を顧客の国別に集計します。以下はv6.2のリリースノートに掲載された実行計画です。
+}
+@en{
+This Star Schema Benchmark (SSBM) example partitions `lineorder` by order year and joins it to the non-partitioned `customer` table on the customer key. The partition key is `lo_orderdate`, an integer in `YYYYMMDD` format. The query groups the joined rows by customer nation. The plan below is from the v6.2 release notes.
+}
+
+```
+EXPLAIN
+SELECT c_nation, count(*), avg(lo_revenue)
+  FROM lineorder, customer
+ WHERE c_custkey = lo_custkey
+   AND lo_orderdate > 19950601
+ GROUP BY c_nation;
+```
+
+```
+                                           QUERY PLAN
+-------------------------------------------------------------------------------------------------
+ Gather  (cost=36585.58..36588.76 rows=25 width=56)
+   Workers Planned: 2
+   ->  Parallel Custom Scan (GpuPreAgg) on lineorder  (cost=35585.58..35585.76 rows=25 width=56)
+         GPU Projection: pgstrom.nrows(), pgstrom.pavg((lo_revenue)::bigint), c_nation
+         scan0: lineorder_p1995 [plan: 913927 -> 533399]
+         scan1: lineorder_p1996 [plan: 915491 -> 915403]
+         scan2: lineorder_p1997 [plan: 910019 -> 909930]
+         scan3: lineorder_p1998 [plan: 535027 -> 534977]
+         GPU Scan Quals: (lo_orderdate > 19950601) [plan: 3274464 -> 2893709]
+         GPU Join Quals [1]: (c_custkey = lo_custkey) [plan: 2893709 -> 1205712]
+         GPU Outer Hash [1]: lo_custkey
+         GPU Inner Hash [1]: c_custkey
+         GPU Group Key: c_nation
+         Scan-Engine: GPU-Direct with 2 GPUs <0,1>
+         ->  Parallel Seq Scan on customer  (cost=0.00..687.47 rows=17647 width=20)
+(15 rows)
+```
+
+@ja{
+- `scan0`〜`scan3` は、親テーブル上の一つの `GpuPreAgg` がスキャンするリーフパーティションです。1994年以前はプルーニングで除外され、1995年分は `GPU Scan Quals` の日付条件でさらに行を絞り込みます。
+- `GPU Join Quals [1]` と `GPU Outer Hash [1]`、`GPU Inner Hash [1]` はGPU上で実行するハッシュ結合を示します。内側入力の `customer` のサブプランは一つで、4つのパーティションがJOIN用のハッシュ表を共有します。
+- `GPU Group Key` はGPU側の集計キーです。JOINした明細はこのノード内で集計されます。
+- `[plan: ...]` は推定値です。実測値が必要なときは `EXPLAIN (ANALYZE)` を使います。
+}
+@en{
+- `scan0` through `scan3` list the leaf partitions scanned by the single `GpuPreAgg` node on the parent. Partition pruning eliminates 1994 and earlier partitions. `GPU Scan Quals` applies the date predicate to filter rows from the 1995 partition.
+- `GPU Join Quals [1]`, `GPU Outer Hash [1]`, and `GPU Inner Hash [1]` describe the GPU hash join. There is one inner subplan for `customer`, and all four partitions use the same join hash table.
+- `GPU Group Key` shows the grouping key used on the GPU. The node aggregates the joined rows before returning its results.
+- The `[plan: ...]` values are planner estimates. Use `EXPLAIN (ANALYZE)` to see actual execution statistics.
+}
+
+@ja:##設定と運用
+@en:##Configuration and operation
+
+@ja{
+以下の設定はセッション単位で変更できます。いずれも既定値は `on` で、対応するGPUパスを実行計画の候補に加えることを許可します。実際に採用するかどうかはデータ型、演算式、統計情報、推定コストなどに依存します。
+}
+@en{
+You can change the following settings for the current session. Both default to `on`, allowing the corresponding GPU paths to be considered. The planner's choice depends on factors such as data types, expressions, statistics, and estimated costs.
+}
+
+@ja{
+| パラメータ | 既定値 | 制御する処理 |
+| --- | --- | --- |
+| `pg_strom.enable_partitionwise_gpujoin` | `on` | パーティション表を外側から走査するGPUパスに、JOINを組み込むことを許可します。 |
+| `pg_strom.enable_partitionwise_gpupreagg` | `on` | パーティション表のGPUスキャン、またはそれを外側入力とするGPU JOINに、GPU集計を組み込むことを許可します。 |
+
+前節のクエリで集計の組み込みを切り分けるには、`pg_strom.enable_partitionwise_gpupreagg` だけを `off` にして `EXPLAIN` を比較します。JOINの組み込みを切り分けるには、集計の設定を戻した上で `pg_strom.enable_partitionwise_gpujoin` を `off` にします。どちらを無効にしても、パーティション表の `GpuScan` は候補に残ります。JOINや集計をPostgreSQL側で処理する計画など、その時点で利用可能な候補からプランナが選びます。
+}
+@en{
+| Parameter | Default | What it controls |
+| --- | --- | --- |
+| `pg_strom.enable_partitionwise_gpujoin` | `on` | Allows a GPU path that scans a partitioned table as its outer input to incorporate a join. |
+| `pg_strom.enable_partitionwise_gpupreagg` | `on` | Allows GPU aggregation to run as part of a scan of a partitioned table or a GPU join with that scan as its outer input. |
+
+To isolate aggregation in the preceding example, set only `pg_strom.enable_partitionwise_gpupreagg` to `off` and compare the `EXPLAIN` output. To isolate join processing, restore the aggregation setting before setting `pg_strom.enable_partitionwise_gpujoin` to `off`. Disabling either setting still allows `GpuScan` on the partitioned table. The planner chooses from the remaining paths, which may include joins or aggregation performed by PostgreSQL.
+}
+
+@ja:###ストレージ配置とGPU-Direct SQL
+@en:###Storage placement and GPU-Direct SQL
+
+@ja{
+ヒープのリーフパーティションはテーブルスペースを使って異なるストレージに配置できます。Arrow_Fdwのリーフパーティションは、外部テーブルにマップしたArrowまたはParquetファイルの配置で読み出し元が決まります。I/Oを分散する場合は、実際に同じクエリで走査されるリーフパーティションの配置を基準にします。
+
+複数GPUの構成では、PG-Stromは各リーフの読み出しに適したGPUの候補を集め、GPUノードの実行に使います。GPU-Direct SQLの利用状況は、`EXPLAIN (ANALYZE)` の `Scan-Engine` と、直接読み出したブロック数を示す `direct` の値で確認できます。対応ストレージと設定の詳細は、[GPU-Direct SQL](./ssd2gpu.md)を参照してください。
+}
+@en{
+Use tablespaces to place heap leaf partitions on different storage devices. For Arrow_Fdw leaf partitions, the location of the mapped Arrow or Parquet files determines where reads go. To distribute I/O, consider the placement of the leaf partitions that a query scans together.
+
+On a multi-GPU system, PG-Strom combines the GPUs identified as suitable for reading each leaf into a set of candidates for the GPU node. In `EXPLAIN (ANALYZE)`, check `Scan-Engine` and its `direct` counter, which reports the number of blocks read through the direct path. See [GPU-Direct SQL](./ssd2gpu.md) for supported storage and configuration details.
+}
+
+@ja:##適用条件
+@en:##Limitations
+
+@ja{
+- プルーニング後に残るすべてのリーフが、PostgreSQLのヒープまたはArrow_Fdw外部テーブルである必要があります。ヒープ、Arrow、Parquetのリーフを同じ親の下に混在させることができます。
+- 各親子関係で、親列に対応する子列の物理列番号が一致する必要があります。既存テーブルを `ATTACH PARTITION` で取り込む場合は、列の定義順にも注意してください。対象リーフの形式や列配置が条件を満たさない場合、親テーブル上の一体型GPUスキャンは候補になりません。
+- 一体型のGPUノードが走査するリーフの一覧は、プランニング時に決まります。実行時に初めて分かるパラメータ値を使う場合は、`EXPLAIN (ANALYZE) EXECUTE` などで実際のスキャン対象を確認してください。
+- GPU上で評価できないスキャン条件が残ると、そのスキャンをJOINや集計と一体化できません。また、結合条件や集計関数の対応状況によって、GPUで処理できる範囲が変わります。
+}
+@en{
+- Every leaf remaining after pruning must be a PostgreSQL heap or an Arrow_Fdw foreign table. A single parent can contain a mix of heap, Arrow, and Parquet leaves.
+- At each parent-child relationship, corresponding columns must have the same physical attribute numbers. Check the column order when attaching an existing table with `ATTACH PARTITION`. An unsupported leaf type or an incompatible column layout prevents the planner from considering a single GPU scan on the parent.
+- The leaf list for a single GPU node is determined at plan time. If parameter values become available only at execution time, use a command such as `EXPLAIN (ANALYZE) EXECUTE` to check which partitions the plan actually scans.
+- A scan with a predicate that must be evaluated on the host cannot be fused with the join or aggregation. The supported join predicates and aggregate functions also determine which operations can run on the GPU.
+}
+
+
+
+
+
+
+@ja:#パーティション
+@en:#Partitioning
+
+@ja{
 本章ではPostgreSQLのパーティショニング機能とPG-Stromを併用する方法について説明します。
 なお、本章の内容は**PostgreSQL v11以降**でPG-Stromを使用する場合にのみ有効です。
 

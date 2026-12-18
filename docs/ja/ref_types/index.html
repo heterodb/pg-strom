@@ -59,8 +59,6 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../partition/">パーティション</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../postgis/">GPU版PostGIS</a>
-                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpusort/">GPUソート</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../troubles/">トラブルシューティング</a>
@@ -71,6 +69,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../ssd2gpu/">GPUダイレクトSQL</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../arrow_fdw/">Apache Arrow</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../parquet_cache/">Parquetキャッシュ</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../gpucache/">GPUキャッシュ</a>
                   </li>
@@ -93,8 +93,6 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#_6">雑多なデータ型</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#_7">ジオメトリ型</a>
-    </li>
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../ref_devfuncs/">関数と演算子</a>
@@ -106,6 +104,8 @@
               </ul>
               <p class="caption"><span class="caption-text">リリースノート</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../release_v6.2/">PG-Strom v6.2</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.1/">PG-Strom v6.1</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../release_v6.0/">PG-Strom v6.0</a>
@@ -235,46 +235,6 @@
 <dd>ネットワークアドレス型</dd>
 <dt><code>cube</code> [データ長: 可変長]</dt>
 <dd><code>contrib/cube</code>によって提供される拡張データ型</dd>
-</dl>
-<!--
-## 範囲型
-
-`int4range` [データ長: 14bytes]
-:   32bit整数値範囲型
-
-
-
-
-`int8range` [データ長: 22bytes]
-:   64bit整数値範囲型
-
-
-
-
-`tsrange` [データ長: 22bytes]
-:   タイムスタンプ範囲型
-
-
-
-
-`tstzrange` [データ長: 22bytes]
-:   タイムゾーン付きタイムスタンプ範囲型
-
-
-
-
-`daterange` [データ長: 14bytes]
-:   日付データ範囲型
-
-
--->
-
-<h2 id="_7">ジオメトリ型</h2>
-<dl>
-<dt><code>geometry</code> [データ長: 可変]</dt>
-<dd>PostGISジオメトリオブジェクト</dd>
-<dt><code>box2df</code> [データ長: 16bytes]</dt>
-<dd>2次元バウンディングボックス（GiSTインデックス用）</dd>
 </dl>
               
             </div>
