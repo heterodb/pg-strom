@@ -1071,7 +1071,7 @@ The startup log messages of PostgreSQL dumps the license information, and it tel
     :
  LOG:  HeteroDB Extra module loaded [api_version=20250316,cufile=on,nvme_strom=off,nvidia-fs=on,githash=9ab855a77575cfc2ee5627a42577a51e7bb6b7d6]
  LOG:  HeteroDB License: { "version" : 2, "serial_nr" : "HDB-TRIAL", "issued_at" : "2026-12-06", "expired_at" : "2039-12-31", "nr_gpus" : 1, "gpus" : [ { "uuid" : "GPU-156b86ad-864c-d97d-4729-5c3405d88e76" } ]}
- LOG:  PG-Strom version 6.2.0 built for PostgreSQL 18 (githash: 0ce4797e3f8702c87ce813282562990da8b9ad39::local_changes)
+ LOG:  PG-Strom version 6.2beta.el10 built for PostgreSQL 18 (githash: )
     :
 ```
 
@@ -1407,23 +1407,23 @@ The example below recognized an NVIDIA H100 (PCIE; 80GB), and displays the close
 ```
 # systemctl start postgresql-18
 # journalctl -u postgresql-18
-Dec 07 05:24:17 saba.heterodb.in systemd[1]: Starting postgresql-18.service - PostgreSQL 18 database server...
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.009 JST [151509] LOG:  HeteroDB Extra module loaded [api_version=20250316,cufile=on,nvme_strom=off,nvidia-fs=on,githash=9ab855a77575cfc2ee5627a42577a51e7bb6b7d6]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.009 JST [151509] LOG:  HeteroDB License: { "version" : 2, "serial_nr" : "HDB-TRIAL", "issued_at" : "2026-12-06", "expired_at" : "2039-12-31", "nr_gpus" : 1, "gpus" : [ { "uuid" : "GPU-156b86ad-864c-d97d-4729-5c3405d88e76" } ]}
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.009 JST [151509] LOG:  PG-Strom version 6.2.0 built for PostgreSQL 18 (githash: 0ce4797e3f8702c87ce813282562990da8b9ad39::local_changes)
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.303 JST [151509] LOG:  PG-Strom binary built for CUDA 13.5 (CUDA runtime 13.5)
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.303 JST [151509] LOG:  PG-Strom: GPU0 NVIDIA H100 PCIe (114 SMs; 1755MHz, L2 51200kB), RAM 79.19GB (5120bits, 1.52GHz), CC 9.0
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:42:00:0] GPU0 (NVIDIA H100 PCIe; GPU-156b86ad-864c-d97d-4729-5c3405d88e76)
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:09:00:0] nvme4 (SAMSUNG MZ1LB960HAJQ-00007) --> GPU0 [dist=130]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c3:00:0] nvme2 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c7:00:0] nvme3 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c5:00:0] nvme1 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:41:00:0] mlx5_0 (MT4125) --> GPU0 [dist=130]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:c1:00:0] nvme0 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.304 JST [151509] LOG:  [0000:41:00:1] mlx5_1 (MT4125) --> GPU0 [dist=130]
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.428 JST [151509] LOG:  redirecting log output to logging collector process
-Dec 07 05:24:22 saba.heterodb.in postgres[151509]: 2026-12-07 05:24:22.428 JST [151509] HINT:  Future log output will appear in directory "log".
-Dec 07 05:24:22 saba.heterodb.in systemd[1]: Started postgresql-18.service - PostgreSQL 18 database server.
+Dec 19 06:51:11 saba.heterodb.in systemd[1]: Starting postgresql-18.service - PostgreSQL 18 database server...
+Dec 19 06:51:11 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:11.758 JST [7678] LOG:  HeteroDB Extra module loaded [api_version=20250316,cufile=on,nvme_strom=off,nvidia-fs=on,githash=9ab855a77575cfc2ee5627a42577a51e7bb6b7d6]
+Dec 19 06:51:11 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:11.759 JST [7678] LOG:  HeteroDB License: { "version" : 2, "serial_nr" : "HDB-TRIAL", "issued_at" : "2026-12-06", "expired_at" : "2039-12-31", "nr_gpus" : 1, "gpus" : [ { "uuid" : "GPU-156b86ad-864c-d97d-4729-5c3405d88e76" } ]}
+Dec 19 06:51:11 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:11.759 JST [7678] LOG:  PG-Strom version 6.2beta.el10 built for PostgreSQL 18 (githash: )
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.061 JST [7678] LOG:  PG-Strom binary built for CUDA 13.5 (CUDA runtime 13.5)
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.061 JST [7678] LOG:  PG-Strom: GPU0 NVIDIA H100 PCIe (114 SMs; 1755MHz, L2 51200kB), RAM 79.19GB (5120bits, 1.52GHz), CC 9.0
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:42:00:0] GPU0 (NVIDIA H100 PCIe; GPU-156b86ad-864c-d97d-4729-5c3405d88e76)
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:09:00:0] nvme4 (SAMSUNG MZ1LB960HAJQ-00007) --> GPU0 [dist=130]
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:c3:00:0] nvme1 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:c7:00:0] nvme3 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:c5:00:0] nvme2 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:41:00:0] mlx5_0 (MT4125) --> GPU0 [dist=130]
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:c1:00:0] nvme0 (KIOXIA KCD8XPUG1T92) --> GPU0 [dist=130]
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.062 JST [7678] LOG:  [0000:41:00:1] mlx5_1 (MT4125) --> GPU0 [dist=130]
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.174 JST [7678] LOG:  redirecting log output to logging collector process
+Dec 19 06:51:12 saba.heterodb.in postgres[7678]: 2026-12-19 06:51:12.174 JST [7678] HINT:  Future log output will appear in directory "log".
+Dec 19 06:51:12 saba.heterodb.in systemd[1]: Started postgresql-18.service - PostgreSQL 18 database server.
 ```
 
 @ja:### PG-Stromエクステンションの作成
