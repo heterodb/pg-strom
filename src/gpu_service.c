@@ -3902,9 +3902,13 @@ resume_kernel:
 			else
 			{
 				(void)gpuMemoryPrefetchKDS(kds_dst, host_mlocation);
-				selectIntoWriteOutHeapNormal(gclient,
-											 &gq_buf->si_state,
-											 kds_dst);
+				if (!selectIntoWriteOutHeapNormal(gclient,
+												  &gq_buf->si_state,
+												  kds_dst))
+					goto bailout;
+				/* all the rows are written in the heap file, so back to the emtpy */
+				kds_dst->nitems = 0;
+				kds_dst->usage  = 0;
 			}
 			assert(kds_dst->nitems == 0 && kds_dst->usage == 0);
 		}

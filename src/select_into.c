@@ -882,6 +882,7 @@ select_into_form_heap_tuple(gpuClient *gclient,
 				sz = __select_into_form__fregr_syy(gclient, cmeta, dest, source);
 				break;
 			default:
+				gpuClientELog(gclient, "Bug? unknown KAGG_FINAL__* action: %d", action);
 				return -1;
 		}
 		if (sz < 0)			/* errors */
