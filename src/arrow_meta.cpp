@@ -3526,7 +3526,13 @@ __readParquetFileRawMetadata(std::shared_ptr<arrow::io::ReadableFile> rfilp,
 		af_info->raw_footer = (const char *)__pmemdup(buffer->data(), buffer->size());
 		af_info->raw_footer_sz = buffer->size();
 	}
-	auto	metadata = parquet::FileMetaData::Make(buffer->data(), &foot.metadata_len);
+#if ARROW_VERSION_MAJOR < 26
+	auto	metadata = parquet::FileMetaData::Make(buffer->data(),
+												   &foot.metadata_len);
+#else
+	auto	metadata = parquet::FileMetaData::Make(buffer->data(),
+												   (int64_t)foot.metadata_len);
+#endif
 	/* also, setup SchemaManifest */
 	{
 		parquet::ArrowReaderProperties arrow_props;

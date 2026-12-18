@@ -181,7 +181,13 @@ __readParquetFileMetadata(std::shared_ptr<arrow::io::ReadableFile> filp, const c
 				   fname, rv.status().ToString().c_str());
 		buffer = rv.ValueOrDie();
 	}
-	return parquet::FileMetaData::Make(buffer->data(), &foot.metadata_len);
+#if ARROW_VERSION_MAJOR < 26
+	return parquet::FileMetaData::Make(buffer->data(),
+									   &foot.metadata_len);
+#else
+	return parquet::FileMetaData::Make(buffer->data(),
+									   (int64_t)foot.metadata_len);
+#endif
 }
 
 /*
@@ -271,7 +277,15 @@ again:
 		if (!raw_metadata)
 			metadata = __readParquetFileMetadata(filp, filename);
 		else
-			metadata = parquet::FileMetaData::Make(raw_metadata, &raw_metadata_len);
+		{
+#if ARROW_VERSION_MAJOR < 26
+			metadata = parquet::FileMetaData::Make(raw_metadata,
+												   &raw_metadata_len);
+#else
+			metadata = parquet::FileMetaData::Make(raw_metadata,
+												   (int64_t)raw_metadata_len);
+#endif
+		}
 	}
 	catch(const std::exception &e) {
 		__parquetFileMetadataMutexLock();
