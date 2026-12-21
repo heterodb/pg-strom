@@ -68,3 +68,8 @@ CREATE FUNCTION pgstrom.fmax_i8(bytea)
   RETURNS int8
   AS 'MODULE_PATHNAME','pgstrom_fminmax_final_int64'
   LANGUAGE C STRICT PARALLEL SAFE;
+
+---
+--- Deprecated functions
+---
+DROP FUNCTION IF EXISTS pgstrom.arrow_fdw_import_file(text,text,text);

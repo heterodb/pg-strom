@@ -6459,8 +6459,17 @@ ArrowImportForeignSchema(ImportForeignSchemaStmt *stmt, Oid serverOid)
  * in HeapTupleHeaderData and width of t_hoff.
  * However, it is not a reasonable restriction for foreign-table, because
  * it does not use heap-format internally.
+ *
+ * NOTE: This back-door function is deprecated at v6.2, according to the
+ * issue #1062. Indeed, larger number of columns may cause unexpected
+ * behavior, and it is usually hard to find out.
+ * Right now, we have no active users who use this interface.
+ * If you actually need Arrow / Parquet files with # of fields > 1600,
+ * we recommend to map a part of these fields using field name, not all
+ * the fields.
  */
 PG_FUNCTION_INFO_V1(pgstrom_arrow_fdw_import_file);
+#if 0
 static void
 __insertPgAttributeTuple(Relation pg_attr_rel,
 						 CatalogIndexState pg_attr_index,
@@ -6532,10 +6541,12 @@ __insertPgAttributeTuple(Relation pg_attr_rel,
 
 	heap_freetuple(tup);
 }
+#endif
 
 PUBLIC_FUNCTION(Datum)
 pgstrom_arrow_fdw_import_file(PG_FUNCTION_ARGS)
 {
+#if 0
 	CreateForeignTableStmt stmt;
 	ArrowSchema	schema;
 	List	   *tableElts = NIL;
@@ -6638,6 +6649,9 @@ pgstrom_arrow_fdw_import_file(PG_FUNCTION_ARGS)
 
 		CommandCounterIncrement();
 	}
+#else
+	elog(ERROR, "pgstrom.arrow_fdw_import_file is deprecated. foreign table with larger number of columns than the MaxTupleAttributeNumber (%d) may cause unexpected behavior.", MaxTupleAttributeNumber);
+#endif
 	PG_RETURN_VOID();
 }
 
