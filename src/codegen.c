@@ -559,46 +559,67 @@ __devtype_simple_hash(bool isnull, Datum value, int sz)
 	return hash_any((unsigned char *)&value, sz);
 }
 
+static inline uint32_t
+__devtype_int_hash(bool isnull, int64_t ival)
+{
+	if (isnull)
+		return 0;
+	return hash_any((unsigned char *)&ival, sizeof(int64_t));
+}
+
 static uint32_t
 devtype_int1_hash(bool isnull, Datum value)
 {
-	return __devtype_simple_hash(isnull, value, sizeof(int8_t));
+	return __devtype_int_hash(isnull, (int8_t)value);
 }
 
 static uint32_t
 devtype_int2_hash(bool isnull, Datum value)
 {
-	return __devtype_simple_hash(isnull, value, sizeof(int16_t));
+	return __devtype_int_hash(isnull, DatumGetInt16(value));
 }
 
 static uint32_t
 devtype_int4_hash(bool isnull, Datum value)
 {
-	return __devtype_simple_hash(isnull, value, sizeof(int32_t));
+	return __devtype_int_hash(isnull, DatumGetInt32(value));
 }
 
 static uint32_t
 devtype_int8_hash(bool isnull, Datum value)
 {
-	return __devtype_simple_hash(isnull, value, sizeof(int64_t));
+	return __devtype_int_hash(isnull, DatumGetInt64(value));
+}
+
+static inline uint32_t
+__devtype_float_hash(bool isnull, double fval)
+{
+	if (isnull)
+		return 0;
+	if (fval == 0.0)
+		return hash_uint32(0);	/* regardless of the sign */
+	return hash_any((unsigned char *)&fval, sizeof(double));
 }
 
 static uint32_t
 devtype_float2_hash(bool isnull, Datum value)
 {
-	return __devtype_simple_hash(isnull, value, sizeof(float2_t));
+	float2_t	fval = __short_as_half__((uint16_t)value);
+	return __devtype_float_hash(isnull, fp16_to_fp64(fval));
 }
 
 static uint32_t
 devtype_float4_hash(bool isnull, Datum value)
 {
-	return __devtype_simple_hash(isnull, value, sizeof(float4_t));
+	float4_t	fval = __int_as_float__((uint32_t)value);
+	return __devtype_float_hash(isnull, fval);
 }
 
 static uint32_t
 devtype_float8_hash(bool isnull, Datum value)
 {
-	return __devtype_simple_hash(isnull, value, sizeof(float8_t));
+	float8_t	fval = __longlong_as_double__((uint64_t)value);
+	return __devtype_float_hash(isnull, fval);
 }
 
 static uint32_t

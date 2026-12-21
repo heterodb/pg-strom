@@ -653,10 +653,7 @@ PG_FUNCTION_INFO_V1(pgstrom_int1hash);
 PUBLIC_FUNCTION(Datum)
 pgstrom_int1hash(PG_FUNCTION_ARGS)
 {
-	int8	arg1 = PG_GETARG_INT8(0);
-
-	/* Does it really make sense? */
-	return hash_any((unsigned char *)&arg1, sizeof(int8));
+	return hash_uint32((int32) PG_GETARG_INT8(0));
 }
 
 PG_FUNCTION_INFO_V1(pgstrom_btint1cmp);

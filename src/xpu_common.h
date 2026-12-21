@@ -3478,6 +3478,8 @@ EXTERN_FUNCTION(void)
 pg_kern_ereport(kern_context *kcxt);	/* only host code */
 EXTERN_FUNCTION(uint32_t)
 pg_hash_any(const void *ptr, int sz);
+EXTERN_FUNCTION(uint32_t)
+pg_hash_uint32(uint32_t k);
 INLINE_FUNCTION(uint32_t)
 pg_hash_merge(uint32_t hash_prev, uint32_t hash_next)
 {

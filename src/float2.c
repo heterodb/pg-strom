@@ -393,23 +393,17 @@ PG_FUNCTION_INFO_V1(pgstrom_float2hash);
 PUBLIC_FUNCTION(Datum)
 pgstrom_float2hash(PG_FUNCTION_ARGS)
 {
-	half_t	fval = PG_GETARG_UINT16(0);
-	int32	sign = (fval & 0x8000);
-	int32	expo = (fval & 0x7c00) >> 10;
-	int32	frac = (fval & 0x03ff);
+	/*
+	 * See the logic in hashfloat4() - it always returns same hash value
+	 * for the logically same value.
+	 */
+	double	fval = PG_GETARG_UINT16(0);
 
-	if (expo == 0x1f)
-	{
-		if (frac == 0)
-			PG_RETURN_INT32(sign ? -INT_MAX : INT_MAX);	/* +/-Infinity */
-		else
-			PG_RETURN_INT32(UINT_MAX);					/* NaN */
-	}
-	else if (expo == 0 && frac == 0)
-		PG_RETURN_INT32(0);								/* +/-0.0 */
-
-	/* elsewhere, normal finite values */
-	return hash_any((unsigned char *)&fval, sizeof(half_t));
+	if (fval == 0.0)
+		PG_RETURN_UINT32(0);
+	if (isnan(fval))
+		fval = get_float8_nan();
+	return hash_any((unsigned char *) &fval, sizeof(fval));
 }
 
 PG_FUNCTION_INFO_V1(pgstrom_float42eq);

@@ -3052,6 +3052,21 @@ pg_hash_any(const void *ptr, int sz)
 
 	return c;
 }
+
+PUBLIC_FUNCTION(uint32_t)
+pg_hash_uint32(uint32_t k)
+{
+	/* same result as pg_hash_any(&k, sizeof(uint32_t)) */
+	uint32_t	a, b, c;
+
+	a = b = c = 0x9e3779b9 + (uint32_t) sizeof(uint32_t) + 3923095;
+	a += k;
+
+	final(a, b, c);
+
+	return c;
+}
+
 #undef rot
 #undef mix
 #undef final

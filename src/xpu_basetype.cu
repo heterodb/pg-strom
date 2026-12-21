@@ -208,19 +208,6 @@ PGSTROM_SQLTYPE_OPERATORS(bool,true,1,sizeof(bool));
 		return sizeof(BASETYPE);										\
 	}																	\
 	STATIC_FUNCTION(bool)												\
-	xpu_##NAME##_datum_hash(kern_context *kcxt,							\
-							uint32_t *p_hash,							\
-							xpu_datum_t *__arg)							\
-	{																	\
-		xpu_##NAME##_t *arg = (xpu_##NAME##_t *)__arg;					\
-																		\
-		if (XPU_DATUM_ISNULL(arg))										\
-			*p_hash = 0;												\
-		else															\
-			*p_hash = pg_hash_any(&arg->value, sizeof(BASETYPE));		\
-		return true;													\
-	}																	\
-	STATIC_FUNCTION(bool)												\
 	xpu_##NAME##_datum_comp(kern_context *kcxt,							\
 						int *p_comp,									\
 						xpu_datum_t *__a,								\
@@ -241,6 +228,23 @@ PGSTROM_SQLTYPE_OPERATORS(bool,true,1,sizeof(bool));
 	PGSTROM_SQLTYPE_OPERATORS(NAME,true,sizeof(BASETYPE),sizeof(BASETYPE))
 
 #define PGSTROM_SIMPLE_INTEGER_TEMPLATE(NAME,BASETYPE)					\
+	STATIC_FUNCTION(bool)												\
+	xpu_##NAME##_datum_hash(kern_context *kcxt,							\
+							uint32_t *p_hash,							\
+							xpu_datum_t *__arg)							\
+	{																	\
+		xpu_##NAME##_t *arg = (xpu_##NAME##_t *)__arg;					\
+																		\
+		if (XPU_DATUM_ISNULL(arg))										\
+			*p_hash = 0;												\
+		else															\
+		{																\
+			int64_t	ival = arg->value;									\
+																		\
+			*p_hash = pg_hash_any(&ival, sizeof(int64_t));				\
+		}																\
+		return true;													\
+	}																	\
 	STATIC_FUNCTION(bool)												\
 	xpu_##NAME##_datum_arrow_read(kern_context *kcxt,					\
 								  const kern_data_store *kds,			\
@@ -278,6 +282,24 @@ PGSTROM_SQLTYPE_OPERATORS(bool,true,1,sizeof(bool));
 	__PGSTROM_SIMPLE_INT_FLOAT_TEMPLATE(NAME,BASETYPE)
 
 #define PGSTROM_SIMPLE_FLOAT_TEMPLATE(NAME,BASETYPE,PREC)				\
+	STATIC_FUNCTION(bool)												\
+	xpu_##NAME##_datum_hash(kern_context *kcxt,							\
+							uint32_t *p_hash,							\
+							xpu_datum_t *__arg)							\
+	{																	\
+		xpu_##NAME##_t *arg = (xpu_##NAME##_t *)__arg;					\
+																		\
+		if (XPU_DATUM_ISNULL(arg))										\
+			*p_hash = 0;												\
+		else															\
+		{																\
+			double	fval = arg->value;									\
+			*p_hash = (fval == 0.0										\
+					   ? pg_hash_uint32(0)								\
+					   : pg_hash_any(&fval, sizeof(double)));			\
+		}																\
+		return true;													\
+	}																	\
 	STATIC_FUNCTION(bool)												\
 	xpu_##NAME##_datum_arrow_read(kern_context *kcxt,					\
 								  const kern_data_store *kds,			\
