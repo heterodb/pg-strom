@@ -54,6 +54,8 @@ typedef struct parquetColumnBuffer
 {
 	parquetColumnBuffer() {
 		arrow_type = NULLPTR;
+		fetch_token = NULLPTR;
+		write_batch = NULLPTR;
 		nitems = 0;
 		nrooms = 0;
 		nullcount = 0;
