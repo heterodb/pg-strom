@@ -154,7 +154,6 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="pg-strom-v62">PG-Strom v6.2リリース</h1>
-<p><font size="7" color="red">THIS IS DRAFT</font></p>
 <div style="text-align: right;">PG-Strom Development Team (21st-Dec-2026)</div>
 
 <h2 id="_1">概要</h2>
@@ -296,6 +295,8 @@ Parquet Cacheは、このようなGPU直結型のデータ処理に適したキ�
 v6.2以降には表オプション<code>on_missing_fields</code>と列オプション<code>on_missing_field</code>が追加され、列が存在しない時の挙動を指定できるようになりました。デフォルトは<code>null</code>となり、不存在列をマッピングした外部テーブルの列はNULL値で埋められます。</p>
 <h2 id="_4">累積的なバグの修正</h2>
 <ul>
+<li>[#1120] improved device hash function for int/float as width independent</li>
+<li>[#1121] SELECT INTO direct didn't return error even if disk was full</li>
 <li>[#1102] bugfix: last row in window rank() function filtering</li>
 <li>[#1077] gpu-cache: ensure all update logs written before GPU-Task was issued have been applied.</li>
 <li>[#1059] bugfix: memcpy() in __Fetch() incorrectly optimized by nvcc, then it leads CUDA_ERROR_MISALIGNED_ADDRESS</li>

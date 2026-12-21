@@ -154,7 +154,6 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="pg-strom-v62-release">PG-Strom v6.2 Release</h1>
-<p><font size="7" color="red">THIS IS DRAFT</font></p>
 <div style="text-align: right;">PG-Strom Development Team (21st-Dec-2026)</div>
 
 <h2 id="overview">Overview</h2>
@@ -293,6 +292,8 @@
 <p>Starting with v6.2, the <code>on_missing_fields</code> table option and the <code>on_missing_field</code> column option control how <code>arrow_fdw</code> handles missing fields. The default is <code>null</code>, which fills the corresponding foreign table column with <code>NULL</code> values.</p>
 <h2 id="cumulative-bug-fixes">Cumulative bug fixes</h2>
 <ul>
+<li>[#1120] improved device hash function for int/float as width independent</li>
+<li>[#1121] SELECT INTO direct didn't return error even if disk was full</li>
 <li>[#1102] bugfix: last row in window rank() function filtering</li>
 <li>[#1077] gpu-cache: ensure all update logs written before GPU-Task was issued have been applied.</li>
 <li>[#1059] bugfix: memcpy() in __Fetch() incorrectly optimized by nvcc, then it leads CUDA_ERROR_MISALIGNED_ADDRESS</li>

@@ -1,8 +1,6 @@
 @ja:#PG-Strom v6.2リリース
 @en:#PG-Strom v6.2 Release
 
-<font size="7" color="red">THIS IS DRAFT</font>
-
 <div style="text-align: right;">PG-Strom Development Team (21st-Dec-2026)</div>
 
 @ja:##概要
@@ -326,6 +324,8 @@ Starting with v6.2, the `on_missing_fields` table option and the `on_missing_fie
 @ja:##累積的なバグの修正
 @en:##Cumulative bug fixes
 
+- [#1120] improved device hash function for int/float as width independent
+- [#1121] SELECT INTO direct didn't return error even if disk was full
 - [#1102] bugfix: last row in window rank() function filtering
 - [#1077] gpu-cache: ensure all update logs written before GPU-Task was issued have been applied.
 - [#1059] bugfix: memcpy() in __Fetch() incorrectly optimized by nvcc, then it leads CUDA_ERROR_MISALIGNED_ADDRESS
